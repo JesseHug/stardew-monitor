@@ -52,9 +52,9 @@
       <router-link to="/" class="back-btn">{{ trans.back }}</router-link>
     </div>
 
-    <div v-if="connectionInterrupted" class="monitor-access">
-      <span role="status">{{ farmText('连接中断，显示上次同步的数据。') }}</span>
-      <button type="button" @click="continueLiveConnection">{{ farmText('重新连接') }}</button>
+    <div v-if="liveNotice" class="monitor-access">
+      <span role="status">{{ farmText(liveNotice) }}</span>
+      <button v-if="interrupted" type="button" @click="continueLiveConnection">{{ farmText('重新连接') }}</button>
     </div>
     <div class="host-card">
       <div class="sysinfo-grid" id="info-panel">
@@ -416,9 +416,8 @@ import { ref, computed, inject, onMounted, onUnmounted, watch, nextTick, h } fro
 import { useRoute, useRouter } from 'vue-router'
 import Footer from '@cfsm/components/Footer.vue'
 import LiveConnectionTimeoutModal from '@cfsm/components/LiveConnectionTimeoutModal.vue'
-import { formatBytes as formatKnownBytes, createLiveSocket, getFlagRegionCode, isServerOnline, normalizeLiveSocketTimeoutMinutes } from '@cfsm/utils/api.js'
+import { formatBytes as formatKnownBytes, getFlagRegionCode, isServerOnline, normalizeLiveSocketTimeoutMinutes } from '@cfsm/utils/api.js'
 import { getTrafficUsageBytes } from '@cfsm/composables/useServerCardData'
-import { getApiBases } from '@cfsm/utils/config.js'
 import { getOSImage, getOSName } from '@cfsm/utils/osIcon.js'
 import Chart from 'chart.js/auto'
 import { t, useTranslation } from '@cfsm/utils/i18n'
@@ -427,14 +426,14 @@ import { formatDateTime, normalizeTimestamp as normalizeMetricTimestamp } from '
 import {onFarmThemeChange} from './detail-theme.js'
 import { isDisabledProbeMetric } from '@cfsm/utils/server.js'
 import { resolvePlaybackCursor } from '@cfsm/utils/playback.js'
-import { requestWorker, workerHistory, workerToken } from './monitor-runtime.js'
+import { apiBases, requestWorker, workerHistory, workerToken } from './monitor-runtime.js'
 
 const route = useRoute()
 const router = useRouter()
 const emit = defineEmits(['reauth'])
 const appConfig = inject('appConfig', null)
 const initialServer = inject('initialServer')
-const adminOrigin = getApiBases()[Number(route.query.apiIndex)] || getApiBases()[0]
+const adminOrigin = apiBases[Number(route.query.apiIndex)] || apiBases[0]
 const adminHref = (adminOrigin === location.origin ? '' : adminOrigin) + '/admin#/admin'
 const adminLabel = window.farmText('管理后台')
 const demoHistory = inject('demoHistory', null)
@@ -454,12 +453,8 @@ if (!serverId) {
   router.push('/')
 }
 
-const apiIndex = ref(0)
-const workerAsset = path => new URL('/' + path, getApiBases()[apiIndex.value] || location.origin).href
-const indexParam = route.query.apiIndex
-if (indexParam !== undefined && indexParam !== null && !isNaN(parseInt(indexParam))) {
-  apiIndex.value = parseInt(indexParam)
-}
+const apiIndex = apiBases.indexOf(adminOrigin)
+const workerAsset = path => new URL('/' + path, adminOrigin).href
 
 const server = ref({})
 const REALTIME_HISTORY_HOURS = 0.167
@@ -588,7 +583,7 @@ const extraTimeValue = computed(() => extraTimeOptions.some(option => option.hou
 
 const isOnline = computed(() => server.value.is_online == null ? isServerOnline(server.value)
   : ![false, 0, 'false', '0'].includes(server.value.is_online))
-const connectionInterrupted = ref(false)
+const liveNotice = ref('')
 const farmText = window.farmText
 
 function reading(value) {
@@ -1497,11 +1492,11 @@ const loadAllHistory = async (hours) => {
       })
     })
   } catch (e) {
-    if (request !== historyRequest) return
-    if (e?.status === 401) return window.openMonitorLogin(adminOrigin)
+    if (disposed || request !== historyRequest) return
+    if (e?.status === 401) { authPending = true; stopStream(); return window.openMonitorLogin(adminOrigin) }
     if (e?.status === 403) {
       historyLoaded.value = true
-      return emit('reauth', () => {
+      return requireAccess(() => {
         if (!disposed && hours === currentHours.value) return loadAllHistory(hours)
       })
     }
@@ -1569,12 +1564,8 @@ const appendDataToChart = (chart, datasetIndex, timestamp, value, isPing = false
   chart.update('none')
 }
 
-const STATIC_FIELDS = ['id', 'name', 'region', 'arch', 'os', 'kernel_version', 'cpu_info', 'cpu_cores', 'gpu_info', 'expire_date', 'server_group', 'traffic_limit', 'net_rx_monthly', 'net_tx_monthly', 'boot_time', 'timestamp', 'ip_v4', 'ip_v6']
-const REALTIME_SAMPLE_FIELDS = new Set([
-  'cpu', 'ram_total', 'ram_used', 'swap_total', 'swap_used',
-  'net_in_speed', 'net_out_speed', 'disk'
-])
-const TIMING_FIELDS = new Set(['last_updated', 'sample_timestamp'])
+const STATIC_FIELDS = ['id', 'name', 'region', 'arch', 'os', 'kernel_version', 'cpu_info', 'cpu_cores', 'gpu_info', 'expire_date', 'server_group', 'traffic_limit', 'boot_time', 'timestamp', 'ip_v4', 'ip_v6']
+let latestReading = 0
 
 const appendLoadChartData = (timestamp, loadAvg) => {
   const chart = charts.load
@@ -1613,63 +1604,52 @@ const getReplaySampleData = (sample) => {
   return sample.data || sample.payload || sample.metrics || null
 }
 
-const buildLiveStatusData = (event) => {
-  const receiveTs = Date.now()
-  // last_updated 必须使用上报方的时间戳，不能用浏览器接收时间，
-  // 否则离线重放缓存上报时会把「最后更新」显示成当前时间。
-  const reportTs = normalizeMetricTimestamp(
-    event?.data?.last_updated ?? event?.data?.timestamp ?? event?.ts,
-    receiveTs
-  )
-  return {
-    ...event.data,
-    sample_timestamp: reportTs,
-    last_updated: reportTs,
-    timestamp: receiveTs
-  }
-}
-
 const scheduleLatestReportReplay = (event, delay) => {
   const timer = setTimeout(() => {
     latestReportReplayTimers.delete(timer)
-    fetchCurrentStatus(buildLiveStatusData(event), {
-      mergeMode: 'sample',
-      chartMode: 'sample'
-    })
+    if (!disposed && !document.hidden && chartsReady.value && isRealtimeHistoryRange()) {
+      appendRealtimeSampleCharts(event.data, event.ts)
+    }
   }, delay)
   latestReportReplayTimers.add(timer)
 }
 
-const toReplayEvents = (update, messageTs = Date.now()) => {
+const toReplayEvents = (update, messageTs) => {
   if (!update || String(update.serverId) !== String(serverId)) return []
   const samples = Array.isArray(update.samples) ? update.samples : []
   return samples
     .map(sample => {
       const data = getReplaySampleData(sample)
-      if (!data) return null
+      if (!data || !Object.keys(data).length) return null
       const ts = normalizeMetricTimestamp(
-        sample.ts ?? sample.timestamp ?? data.sample_timestamp ?? data.last_updated ?? data.timestamp ?? update.ts ?? messageTs,
+        sample.ts ?? sample.timestamp ?? data.sample_timestamp ?? data.report_timestamp ?? data.last_updated ?? data.timestamp ?? update.reportTs ?? update.ts,
         null
       )
-      return ts ? { ts, data } : null
+      if (ts) return {ts, data, stamped: true}
+      // Legacy reports can omit sample times. Only changed readings count as activity.
+      return Object.keys(data).some(key => JSON.stringify(data[key]) !== JSON.stringify(server.value[key]))
+        ? {ts: messageTs || Date.now(), data, stamped: false} : null
     })
     .filter(Boolean)
     .sort((a, b) => a.ts - b.ts)
 }
 
-const replayReportUpdate = (update, { messageTs = Date.now(), replayCachedReport = false, includeReportUpdate = true } = {}) => {
-  const events = toReplayEvents(update, messageTs)
-  if (events.length === 0) return
-
-  const shouldReplaySamples = isRealtimeHistoryRange()
-  if (includeReportUpdate) {
-    const latestEvent = events[events.length - 1]
-    fetchCurrentStatus(buildLiveStatusData(latestEvent), {
-      mergeMode: shouldReplaySamples ? 'report' : 'all',
-      chartMode: 'report'
-    })
+const replayReportUpdate = (update, { messageTs = Date.now(), replayCachedReport = false } = {}) => {
+  let events = toReplayEvents(update, messageTs)
+  const newEvents = events.filter(event => !event.stamped || event.ts > latestReading)
+  if (!replayCachedReport) events = newEvents
+  if (!events.length) return false
+  if (newEvents.length) {
+    const newest = newEvents[newEvents.length - 1]
+    const data = Object.assign({}, ...newEvents.map(event => event.data))
+    if (newest.stamped) {
+      latestReading = newest.ts
+      data.last_updated = newest.ts
+      if (Date.now() - newest.ts < 300000 && data.is_online == null) data.is_online = true
+    }
+    fetchCurrentStatus(data, {chartMode:'report'})
   }
-  if (!shouldReplaySamples) return
+  if (!isRealtimeHistoryRange()) return true
 
   const reportTs = normalizeMetricTimestamp(update.reportTs ?? update.report_timestamp, messageTs)
   const reportAge = Number(update.reportAgeMs)
@@ -1679,7 +1659,7 @@ const replayReportUpdate = (update, { messageTs = Date.now(), replayCachedReport
   const playbackStartTs = replayCachedReport
     ? resolvePlaybackCursor(events[0].ts, null, { replayCachedReport: true, reportAgeMs })
     : events[0].ts
-  if (playbackStartTs === null) return
+  if (playbackStartTs === null) return true
 
   let immediateEvent = null
   const futureEvents = []
@@ -1699,6 +1679,7 @@ const replayReportUpdate = (update, { messageTs = Date.now(), replayCachedReport
     const delay = Math.max(0, Math.min(event.ts - playbackStartTs, LATEST_REPORT_MAX_REPLAY_DELAY))
     scheduleLatestReportReplay(event, delay)
   }
+  return true
 }
 
 const replayLatestReportUpdates = (detailData) => {
@@ -1707,8 +1688,7 @@ const replayLatestReportUpdates = (detailData) => {
   for (const update of updates) {
     replayReportUpdate(update, {
       messageTs: Date.now(),
-      replayCachedReport: true,
-      includeReportUpdate: false
+      replayCachedReport: true
     })
   }
 }
@@ -1780,17 +1760,9 @@ const appendReportChartsThrottled = (data, dataTimestamp) => {
   lastReportChartUpdateTime = dataTimestamp
 }
 
-const shouldMergeIncomingField = (key, mergeMode) => {
-  if (STATIC_FIELDS.includes(key)) return false
-  if (mergeMode === 'sample') return REALTIME_SAMPLE_FIELDS.has(key) || TIMING_FIELDS.has(key)
-  if (mergeMode === 'report') return isDiskIoField(key) || !REALTIME_SAMPLE_FIELDS.has(key)
-  return true
-}
-
 const fetchCurrentStatus = async (incomingData, options = {}) => {
   try {
     const {
-      mergeMode = 'all',
       chartMode = 'all'
     } = options
     let data = incomingData
@@ -1804,7 +1776,7 @@ const fetchCurrentStatus = async (incomingData, options = {}) => {
       const newServer = { ...server.value }
       const hasValidIncomingDiskIo = markDiskIoDataAvailable(data)
       for (const key of Object.keys(data)) {
-        if (!shouldMergeIncomingField(key, mergeMode)) {
+        if (STATIC_FIELDS.includes(key)) {
           continue
         }
         if (isDiskIoField(key) && !hasValidIncomingDiskIo) {
@@ -1816,6 +1788,7 @@ const fetchCurrentStatus = async (incomingData, options = {}) => {
     } else {
       config.value = data.sysConfig || null
       server.value = data
+      latestReading = normalizeMetricTimestamp(data.report_timestamp ?? data.last_updated ?? data.timestamp, 0)
       markDiskIoDataAvailable(data)
       loading.value = false
     }
@@ -1852,7 +1825,7 @@ const goToLogin = () => {
   showLoginModal.value = false
   router.push({
     path: '/admin',
-    query: { apiIndex: String(apiIndex.value) }
+    query: { apiIndex: String(apiIndex) }
   })
 }
 
@@ -1881,52 +1854,79 @@ const initChartsOnMount = async () => {
   }
 }
 
-const handleVisibility = async () => {
-  if (!liveSocket) return
-  if (document.hidden) {
-    clearLatestReportReplayTimers()
-    liveSocket.close()
-  } else if (showLiveTimeoutModal.value || liveConnectionClosedByUser) {
-    return
-  } else {
-    try {
-      const response = await requestWorker(adminOrigin, '/api/server?id=' + encodeURIComponent(serverId))
-      if (disposed || document.hidden) return
-      if (response.status === 401) return window.openMonitorLogin(adminOrigin)
-      if (response.status === 403) return emit('reauth', handleVisibility)
-      if (response.ok) {
-        const snapshot = await response.json()
-        if (!disposed && String(snapshot?.id) === String(serverId)) await fetchCurrentStatus(snapshot)
-      }
-    } catch {}
-    if (!disposed && !document.hidden) liveSocket.reconnect()
+const interrupted = ref(false)
+let authPending = false
+let snapshotPending = false
+
+function stopStream() {
+  clearLatestReportReplayTimers()
+  liveSocket?.stop()
+}
+function requireAccess(resume) {
+  authPending = true
+  stopStream()
+  emit('reauth', async () => {
+    if (disposed) return
+    authPending = false
+    await resume()
+    handleVisibility()
+  })
+}
+function handleVisibility() {
+  if (!liveSocket || disposed) return
+  if (document.hidden || navigator.onLine === false) {
+    stopStream()
+    interrupted.value = true
+    liveNotice.value = '连接中断，显示上次同步的数据。'
+  } else if (!authPending && !showLiveTimeoutModal.value && !liveConnectionClosedByUser) {
+    liveSocket.start()
   }
 }
-
+async function loadFallback() {
+  if (snapshotPending) return
+  const session = liveSocket.session
+  const valid = () => !disposed && !document.hidden && session === liveSocket.session
+  snapshotPending = true
+  try {
+    const response = await requestWorker(adminOrigin, '/api/server?id=' + encodeURIComponent(serverId))
+    if (!valid()) return
+    if (response.status === 401) { authPending = true; stopStream(); return window.openMonitorLogin(adminOrigin) }
+    if (response.status === 403) return requireAccess(loadFallback)
+    if (!response.ok) return
+    const data = await response.json()
+    if (!valid() || String(data?.id) !== String(serverId)) return
+    const stamp = normalizeMetricTimestamp(data.report_timestamp ?? data.last_updated ?? data.timestamp, 0)
+    if (stamp && stamp > latestReading || !stamp && !latestReading) {
+      latestReading = stamp
+      await fetchCurrentStatus(data)
+    }
+    for (const update of data.latestReportUpdates || []) replayReportUpdate(update)
+  } catch { /* The socket supervisor will retry while this view stays active. */ }
+  finally { snapshotPending = false }
+}
 const closeLiveConnection = () => {
   showLiveTimeoutModal.value = false
   liveConnectionClosedByUser = true
-  liveSocket?.close()
+  interrupted.value = true
+  liveNotice.value = '实时连接已按站点设置暂停。'
+  stopStream()
 }
-
 const continueLiveConnection = () => {
   showLiveTimeoutModal.value = false
   liveConnectionClosedByUser = false
-  liveSocket?.reconnect()
+  stopStream()
+  liveNotice.value = '正在等待首条实时数据。'
+  interrupted.value = false
+  handleVisibility()
 }
-
-const handleLiveMessage = (msg) => {
-  if (!msg || msg.type !== 'batchUpdate') return
-  const updates = Array.isArray(msg.updates) ? msg.updates : []
-  const matchedUpdates = updates.filter(update => update && String(update.serverId) === String(serverId))
-  if (matchedUpdates.length === 0) return
-  connectionInterrupted.value = false
-
-  clearLatestReportReplayTimers()
-  const messageTs = normalizeMetricTimestamp(msg.ts, Date.now())
-  for (const update of matchedUpdates) {
-    replayReportUpdate(update, { messageTs })
+const handleLiveMessage = msg => {
+  if (msg?.type !== 'batchUpdate' || !Array.isArray(msg.updates)) return false
+  let fresh = false
+  for (const update of msg.updates) {
+    if (replayReportUpdate(update, {messageTs: normalizeMetricTimestamp(msg.ts, Date.now())})) fresh = true
   }
+  if (fresh) { interrupted.value = false; liveNotice.value = '' }
+  return fresh
 }
 
 const getInjectedRuntimeConfig = () => {
@@ -1949,26 +1949,27 @@ const init = async () => {
   ])
   await initChartsOnMount()
 
-  await loadAllHistory(currentHours.value)
   if (disposed) return
-  replayLatestReportUpdates(initialData)
-  if (demoHistory) return
+  if (!document.hidden) replayLatestReportUpdates(initialData)
+  if (demoHistory) return loadAllHistory(currentHours.value)
 
-  liveSocket = createLiveSocket(String(serverId), {
-    authToken: () => workerToken(adminOrigin),
-    replay: false,
-    timeoutMinutes: frontendWsTimeoutMinutes.value,
-    onMessage: handleLiveMessage,
-    onTimeout: () => {
-      showLiveTimeoutModal.value = true
+  liveNotice.value = '正在等待首条实时数据。'
+  liveSocket = window.createReportStream({
+    base: adminOrigin,
+    token: () => workerToken(adminOrigin),
+    subscription: () => ({type:'subscribe', scope:String(serverId), ids:[]}),
+    silence: () => Math.max(15000, Math.min(300000, 3000 * (Number(server.value.wss_report_interval) || Number(server.value.report_interval) || 10))),
+    minutes: () => frontendWsTimeoutMinutes.value,
+    message: handleLiveMessage,
+    snapshot: loadFallback,
+    onStale: () => {
+      interrupted.value = true
+      liveNotice.value = '连接中断，显示上次同步的数据。'
     },
-    onStatus: ({connected}) => {
-      if (document.hidden || showLiveTimeoutModal.value || liveConnectionClosedByUser) return
-      connectionInterrupted.value = !connected
-    }
-  }, apiIndex.value)
-
-  document.addEventListener('visibilitychange', handleVisibility)
+    onTimeout: () => { stopStream(); showLiveTimeoutModal.value = true }
+  })
+  handleVisibility()
+  await loadAllHistory(currentHours.value)
 }
 
 watch([cpuChartRef, gpuChartRef, gpuMemChartRef, gpuClockChartRef, gpuPowerChartRef, ramChartRef, diskChartRef, diskIoChartRef, netChartRef, procChartRef, connChartRef, pingChartRef, lossChartRef, loadChartRef], () => {
@@ -1978,6 +1979,9 @@ watch([cpuChartRef, gpuChartRef, gpuMemChartRef, gpuClockChartRef, gpuPowerChart
 })
 
 onMounted(() => {
+  document.addEventListener('visibilitychange', handleVisibility)
+  window.addEventListener('online', handleVisibility)
+  window.addEventListener('offline', handleVisibility)
   init()
 })
 
@@ -1986,7 +1990,9 @@ onUnmounted(() => {
   historyRequest += 1
   clearTimeout(chartTimer)
   document.removeEventListener('visibilitychange', handleVisibility)
-  if (liveSocket) liveSocket.close()
+  window.removeEventListener('online', handleVisibility)
+  window.removeEventListener('offline', handleVisibility)
+  stopStream()
   clearLatestReportReplayTimers()
   lastGpuSignature = ''
   safeDestroyCharts()

@@ -14,7 +14,7 @@ const {build} = await import(pathToFileURL(require.resolve('vite', {paths: [upst
 const {default: vue} = await import(pathToFileURL(require.resolve('@vitejs/plugin-vue')))
 const coreScripts = [
   'scene/vendor/suncalc.js', 'scene/zone-hints.js', 'scene/scene-core.js',
-  ...['theme-language', 'visitor-access', 'scene-init', 'cfsm-adapter'].map(name => review + name + '.js')
+  ...['theme-language', 'visitor-access', 'scene-init', 'report-stream', 'cfsm-adapter'].map(name => review + name + '.js')
 ]
 const dashboardScripts = [
   'reviews/01-stats/stats.js', 'reviews/04-nodes/review.js',
@@ -69,9 +69,6 @@ await build({
       if (id.endsWith('/styles/main.css')) return source
         .replace(/^@import url\('https:\/\/fonts\.googleapis\.com[^\n]+/m, '')
         .replace(/^\s*background: url\('\/mikus\/sakura\.png'\)[^\n]+/m, '')
-      if (id.endsWith('/src/frontend/utils/api.js')) {
-        return source.replace('const token = getJwtToken()', 'const token = handlers.authToken ? handlers.authToken() : getJwtToken()')
-      }
       if (id.endsWith('/native-detail/Dashboard.vue') && !rawId.includes('?')) {
         const html = await fs.readFile(path.join(root, review, 'index.html'), 'utf8')
         const markup = html.match(/<main class="page-shell">[\s\S]*?<\/main>/)[0]

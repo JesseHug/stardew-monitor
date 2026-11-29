@@ -460,14 +460,14 @@ def check(archive, browser):
             assert tabs.first.bounding_box()['height'] >= 44
         assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
     nodes.clear()
+    page.clock.install()
     page.reload()
     expect(page.locator('.empty-state')).to_contain_text('暂无监控节点')
     expect(page.locator('.total strong')).to_have_text('0')
-    page.clock.install()
     nodes.extend([dict(NODE, name='同名',region='HK'), dict(NODE,id='probe-2',name='同名',region='US')])
     page.clock.fast_forward(61000)
     expect(page.locator('#cards article')).to_have_count(0)
-    page.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+    page.clock.fast_forward(60000)
     expect(page.locator('#cards article')).to_have_count(2)
     page.locator('[data-key="probe-2"] .farm-warp').click()
     assert page.evaluate('window.estateSelectedNode()') == 'probe-2'
@@ -589,7 +589,7 @@ def check_multiple_workers(archive, browser):
         data = archive.read(name)
         if name == 'index.html':
             data = data.replace(b'</head>',
-                                f'<meta name="apiBase" content="{SITE},{secondary}"></head>'.encode())
+                                f'<meta name="apiBase" content="{SITE},{SITE}/,{secondary}"></head>'.encode())
         mime = 'text/javascript' if name.endswith('.js') else mimetypes.guess_type(name)[0]
         return route.fulfill(body=data, content_type=mime)
 
@@ -628,10 +628,155 @@ def check_multiple_workers(archive, browser):
     assert visits.count(('other.test', '/api/config')) == 1
     assert ('other.test', '/api/server') in visits and ('monitor.test', '/api/server') not in visits
     assert ('other.test', '/api/history/all') in visits
+    page.wait_for_timeout(150)
+    assert ('other.test', 'subscribe=probe-1') in subscriptions
+    assert ('monitor.test', 'subscribe=probe-1') not in subscriptions
     page.locator('.back-btn').click()
     expect(page.locator('#cards article')).to_have_count(4)
     assert visits.count(('monitor.test', '/api/servers')) == 1
     assert visits.count(('other.test', '/api/servers')) == 1
+    page.close()
+
+
+def check_mobile_stream_recovery(archive, browser, device):
+    page = browser.new_page(**device, reduced_motion='reduce')
+    page.clock.install()
+    node = dict(NODE, report_timestamp=page.evaluate('Date.now()'), wss_report_interval=2,
+                net_in_speed=1024, net_out_speed=2048)
+    reads, sockets = [], []
+    response_status = 200
+    minutes = 0
+    other = dict(node, id='quiet-node', name='Quiet')
+    replay = []
+    detail_reads = []
+
+    def serve(route):
+        url = urlsplit(route.request.url)
+        if url.hostname != 'monitor.test':
+            return route.abort()
+        if url.path == '/api/config':
+            return route.fulfill(json={'frontend_ws_timeout_minutes': minutes})
+        if url.path == '/api/servers':
+            reads.append(node['cpu'])
+            return route.fulfill(status=response_status, json={'servers': [node, other], 'latestReportUpdates': replay})
+        if url.path == '/api/server':
+            detail_reads.append(1)
+            return route.fulfill(json=node)
+        if url.path == '/api/history/all':
+            return route.fulfill(json=[])
+        name = unquote(url.path).lstrip('/') or 'index.html'
+        if name not in archive.namelist():
+            return route.fulfill(status=404)
+        mime = 'text/javascript' if name.endswith('.js') else mimetypes.guess_type(name)[0]
+        return route.fulfill(body=archive.read(name), content_type=mime or 'application/octet-stream')
+
+    def socket_open(socket):
+        sockets.append(socket)
+        socket.on_message(lambda _: None)
+
+    def push(cpu):
+        sample = {'ts':page.evaluate('Date.now()'), 'data':{'cpu':cpu}}
+        sockets[-1].send(json.dumps({'type':'batchUpdate','updates':[{'serverId':node['id'],'samples':[sample]}]}))
+        expect(reading).to_have_text(f'{cpu:.2f}%')
+
+    page.route('**/*', serve)
+    page.route_web_socket('**/api/ws*', socket_open)
+    page.goto(SITE)
+    reading = page.locator('[data-key="probe-1"] .resource-reading.cpu strong')
+    panel = page.locator('#monitor-access')
+    expect(reading).to_have_text('12.00%')
+    expect(panel).to_contain_text('等待首条')
+    page.wait_for_function('window.cfsmAdapter.ws?.readyState === 1')
+    assert len(reads) == len(sockets) == 1
+
+    # Silently open connections and duplicate reports trigger WSS retries first.
+    def advance(ms):
+        page.clock.fast_forward(ms)
+        page.wait_for_timeout(70)
+
+    def set_hidden(hidden):
+        page.evaluate("""hidden => {
+            Object.defineProperty(document, 'hidden', {configurable:true, value:hidden});
+            document.dispatchEvent(new Event('visibilitychange'));
+        }""", hidden)
+
+    advance(16000)
+    expect(panel).to_contain_text('连接中断')
+    advance(1500)
+    assert len(sockets) == 2 and len(reads) == 1
+    for value in range(50, 59):
+        push(value)
+        advance(9000)
+    expect(panel).to_be_hidden()
+    expect(page.locator('[data-key="quiet-node"] .node-status-badge')).to_contain_text('等待上报')
+    assert len(reads) == 1
+    old = {'ts':node['report_timestamp'], 'data':{'cpu':1}}
+    sockets[-1].send(json.dumps({'type':'batchUpdate','updates':[{'serverId':node['id'],'samples':[old]}]}))
+    advance(8000)
+    expect(reading).to_have_text('58.00%')
+    expect(panel).to_contain_text('连接中断')
+    del node['report_timestamp']  # A legacy fallback may omit the sample time entirely.
+    for _ in range(5):
+        advance(16000)
+    assert len(sockets) >= 4 and len(reads) == 2, (len(sockets), len(reads))
+    expect(reading).to_have_text('58.00%')
+    set_hidden(True)
+    before = len(sockets), len(reads)
+    advance(180000)
+    assert before == (len(sockets), len(reads))
+    set_hidden(False)
+    page.wait_for_function('window.cfsmAdapter.ws?.readyState === 1')
+    push(92)
+    assert len(reads) == before[1]
+    response_status = 403
+    for _ in range(12):
+        advance(18000)
+    expect(page.locator('#cards article')).to_have_count(0)
+    before = len(sockets), len(reads)
+    advance(180000)
+    assert before == (len(sockets), len(reads))
+
+    # The detail view uses the same idle recovery; late samples cannot rewind its header.
+    response_status = 200
+    page.goto(SITE + '/#/server/probe-1')
+    expect(page.locator('.host-name')).to_contain_text(node['name'])
+    notice = page.locator('.monitor-access').filter(has_text='正在等待首条')
+    expect(notice).to_be_visible()
+    before = len(sockets)
+    advance(16000)
+    advance(1200)
+    assert len(sockets) == before + 1 and len(detail_reads) == 1
+    stamp = page.evaluate('Date.now()')
+    def detail_push(ts, load):
+        sockets[-1].send(json.dumps({'type':'batchUpdate','updates':[{'serverId':node['id'],
+            'samples':[{'ts':ts, 'data':{'load_avg':load}}]}]}))
+    detail_push(stamp, '1.25 0.60 0.30')
+    load = page.locator('#info-panel .sysinfo-value.highlight')
+    expect(load).to_contain_text('1.25')
+    detail_push(stamp - 5000, '9.99 0.00 0.00')
+    detail_push(stamp, '8.88 0.00 0.00')
+    advance(16000)
+    expect(load).to_contain_text('1.25')
+    expect(page.locator('.monitor-access').filter(has_text='连接中断')).to_be_visible()
+    set_hidden(True)
+    before = len(sockets)
+    advance(60000)
+    assert len(sockets) == before
+    set_hidden(False)
+    advance(100)
+    assert len(sockets) == before + 1 and len(detail_reads) == 1
+    page.locator('.back-btn').click()
+    expect(reading).to_be_visible()
+    # Lifetime starts even if every WebSocket constructor fails.
+    minutes = 1
+    page.add_init_script('window.WebSocket = class {constructor(){throw new Error("fixture")}}')
+    page.reload()
+    expect(reading).to_be_visible()
+    before = len(reads)
+    for _ in range(8):
+        advance(16000)
+    expect(panel).to_contain_text('按站点设置暂停')
+    assert len(reads) == before
     page.close()
 
 
@@ -656,6 +801,7 @@ if __name__ == '__main__':
         assert archive.testzip() is None
         channel = os.getenv('STARDEW_TEST_BROWSER') or ('msedge' if sys.platform == 'win32' else None)
         browser = driver.chromium.launch(channel=channel)
+        check_mobile_stream_recovery(archive, browser, driver.devices['Pixel 7'])
         check(archive, browser)
         check_multiple_workers(archive, browser)
         check_startup_error(archive, browser)

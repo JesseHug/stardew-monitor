@@ -13,6 +13,8 @@
     '保存为本站默认小屋':['Set as the site default','サイトの既定の小屋にする'],
     '无法保存本站小屋，请重试。':['Could not save the site cabin. Try again.','小屋の設定を保存できませんでした。もう一度お試しください。'],
     '重新连接':['Reconnect','再接続'], '验证访问':['Verify access','アクセス認証'],
+    '等待上报':['Awaiting report','報告待ち'],
+    '正在等待首条实时数据。':['Waiting for the first live update.','最初のリアルタイム更新を待っています。'],
     '连接中断，显示上次同步的数据。':['Connection interrupted. Showing the last synced data.','接続が途切れました。最終同期時のデータを表示しています。'],
     '实时连接已按站点设置暂停。':['Live updates paused according to site settings.','サイトの設定によりリアルタイム接続を一時停止しました。'],
     '暂时无法连接监控站点。':['Cannot connect to the monitor yet.','監視サイトに接続できません。'],

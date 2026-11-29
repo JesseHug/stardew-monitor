@@ -145,6 +145,19 @@
     return ![0,'0',false,'false'].includes(value);
   }
 
+  function reportTime(server) {
+    return timestamp(server.report_timestamp ?? server.last_updated ?? server.timestamp);
+  }
+
+  function newerReading(server, previous) {
+    if (!previous) return true;
+    const time = reportTime(server);
+    if (time !== null) return time > (reportTime(previous) || 0);
+    // Older Workers can provide readings without a report timestamp.
+    return ['cpu','ram_used','net_in_speed','net_out_speed','tcp_conn','udp_conn'].some(
+      key => metric(server[key]) !== null && metric(server[key]) !== metric(previous[key]));
+  }
+
   function billingPrice(server, config) {
     if (!enabled(config?.show_price)) return null;
     const raw = String(server.price ?? '').trim();
@@ -166,6 +179,7 @@
     if (!Array.isArray(samples) || !samples.length) return;
     const recent = new Map(server.rateSamples || []);
     for (const sample of samples) {
+      if (!sample) continue;
       const data = sample.data || sample.payload || sample.metrics || {};
       const stamp = timestamp(sample.ts);
       const up = metric(data.net_out_speed), down = metric(data.net_in_speed);
@@ -240,8 +254,9 @@
       this.rawServers = [];
       this.isLive = false;
       this.lastError = null;
-      this.ws = null;
-      this.wsTimeoutTimer = null;
+      this.stream = null;
+      this.silenceDelay = 30000;
+      this.streamReady = false;
       this.connection = 'loading';
       this.retryDelay = 2000;
       this.retryCount = 0;
@@ -464,6 +479,7 @@
         arch: server.arch || '',
         location: loc,
         online: isOnline,
+        waitingReport: isOnline && this.streamReady && Date.now() - server.observedAt > Math.max(60000, (metric(server.wss_report_interval) || metric(server.report_interval) || 10) * 3000),
         days: days,
         ip: ip,
         building: building,
@@ -497,13 +513,19 @@
     }
 
     updateStatsFromNodes() {
-      const ids = new Set(this.currentNodes.filter(n => n.online).map(n => n.serverId ?? n.rawId));
+      const ids = new Set(this.currentNodes.filter(n => n.online && !n.waitingReport).map(n => n.serverId ?? n.rawId));
       const online = this.rawServers.filter(s => ids.has(String(s.id)));
+      const incomplete = this.currentNodes.some(n => n.waitingReport);
       const combined = key => {
+        if (incomplete) return null;
         const values = online.map(s => metric(s[key]));
         return values.includes(null) ? null : values.reduce((sum, value) => sum + value, 0);
       };
-      this.updateStatsFromPayload({ ...this.inventoryCounts,
+      const counts = {...this.inventoryCounts};
+      const promoted = this.currentNodes.filter(n => n.online).length - this.snapshotOnline;
+      if (Number.isFinite(counts.online)) counts.online += promoted;
+      if (Number.isFinite(counts.offline)) counts.offline -= promoted;
+      this.updateStatsFromPayload({ ...counts,
         globalSpeedIn:combined('net_in_speed'), globalSpeedOut:combined('net_out_speed') });
     }
 
@@ -735,8 +757,17 @@
     activate() {
       if (this.active) return this.pending;
       this.active = true;
-      if (!this.boundEvents) return this.init();
-      if (!this.paused && !document.hidden) return this.isLive ? this.connectWebSocket() : this.refresh();
+      if (!this.boundEvents || this.connection === 'auth') return this.init();
+      return this.resume();
+    }
+
+    resume() {
+      if (!this.active || this.paused || document.hidden || global.navigator?.onLine === false || this.connection === 'auth') return;
+      if (!this.isLive || !this.rawServers.length) return this.refresh();
+      if (this.ws) return;
+      this.connection = 'waiting';
+      this.connectWebSocket();
+      this.notify();
     }
 
     deactivate() {
@@ -747,7 +778,7 @@
     init() {
       this.active = true;
       if (!this.boundEvents) {
-        const resume = () => { if (this.active && !document.hidden && !this.paused) this.refresh(); };
+        const resume = () => this.resume();
         document.addEventListener('visibilitychange', () => {
           if (document.hidden) this.disconnect();
           else resume();
@@ -760,30 +791,34 @@
           this.notify();
         });
         global.addEventListener?.('storage', event => {
-          if (event.key === null || /^(jwt_token|turnstile_verified)(:|$)/.test(event.key)) resume();
+          if (this.active && (event.key === null || /^(jwt_token|turnstile_verified)(:|$)/.test(event.key))) this.init();
         });
         this.boundEvents = true;
       }
       if (this.connection === 'auth') this.siteConfig = null;
+      this.disconnect();
       this.retryCount = 0;
       this.paused = false;
-      return this.refresh();
+      if (!document.hidden && global.navigator?.onLine !== false) return this.refresh();
     }
 
     disconnect() {
+      this.pending = null;
+      this.duringSnapshot = null;
       clearTimeout(this.syncTimer);
-      clearTimeout(this.wsTimeoutTimer);
+      this.stream?.stop();
       clearTimeout(this.renderTimer);
       this.renderTimer = null;
-      const ws = this.ws;
-      this.ws = null;
-      if (ws) ws.close();
+      this.streamReady = false;
     }
+
+    get ws() { return this.stream?.socket; }
 
     schedule(delay) {
       clearTimeout(this.syncTimer);
-      if (!this.active || document.hidden || this.paused || (!this.liveOnly && !this.isLive)) return;
-      this.syncTimer = setTimeout(() => this.isLive ? this.connectWebSocket() : this.refresh(), delay);
+      if (!this.active || document.hidden || this.paused || global.navigator?.onLine === false ||
+          (!this.liveOnly && !this.isLive)) return;
+      this.syncTimer = setTimeout(() => this.refresh(), delay);
     }
 
     retryLater() {
@@ -796,24 +831,27 @@
     refresh() {
       if (this.pending) return this.pending;
       clearTimeout(this.syncTimer);
-      this.duringSnapshot = [];
-      this.pending = this.readSnapshot().finally(() => {
-        this.pending = null;
-        this.duringSnapshot = null;
+      const updates = this.duringSnapshot = [];
+      this.pending = this.readSnapshot(updates).finally(() => {
+        if (this.duringSnapshot === updates) {
+          this.pending = null;
+          this.duringSnapshot = null;
+        }
       });
       return this.pending;
     }
 
-    async readSnapshot() {
+    async readSnapshot(updates) {
       try {
         if (!this.apiBase) throw new Error('请通过 CF-Server-Monitor 站点打开主题。');
         const options = {headers:this.requestHeaders(), cache:'no-store', credentials:'include', signal:AbortSignal.timeout(15000)};
         const runtime = global.farmWorkers;
         const config = runtime ? await runtime.configFor(this.apiBase) : this.siteConfig ||
           await fetch(this.apiBase + '/api/config', options).then(res => res.ok ? res.json() : null).catch(() => null);
-        if (!this.active || document.hidden) return;
+        if (this.duringSnapshot !== updates || !this.active || document.hidden) return;
         const response = runtime ? await runtime.requestWorker(this.apiBase, '/api/servers') :
           await fetch(this.apiBase + '/api/servers', options);
+        if (this.duringSnapshot !== updates) return;
         if (config) {
           this.siteConfig = {...config};
           const sign = document.querySelector('.site-sign strong');
@@ -823,7 +861,6 @@
         }
         if (response.status === 401) {
           this.disconnect();
-          if (!this.grouped && this.active) return global.openMonitorLogin(this.apiBase);
           global.farmWorkers?.clearWorkerToken(this.apiBase);
         }
         if (response.status === 401 || response.status === 403) {
@@ -842,18 +879,23 @@
           this.accessConfig = response.status === 401 ? {...this.siteConfig, turnstile_enabled:false} : this.siteConfig;
           this.lastError = new Error('监控接口要求登录或访问验证。');
           this.notify();
+          if (response.status === 401 && !this.grouped && this.active) global.openMonitorLogin(this.apiBase);
           return;
         }
         if (!response.ok) throw new Error(global.farmText?.('节点接口返回 HTTP {code}。',{code:response.status}) || 'HTTP ' + response.status);
         const payload = await response.json();
+        if (this.duringSnapshot !== updates) return;
         if (!Array.isArray(payload.servers)) throw new Error('节点接口返回了无法识别的数据。');
         const { total, online, offline } = payload.stats || {};
         this.inventoryCounts = { total, online, offline };
-        const previous = new Map(this.rawServers.map(s => [s.id,s.rateSamples]));
+        const previous = new Map(this.rawServers.map(s => [s.id,s]));
         this.rawServers = payload.servers;
         this.siteConfig = {...this.siteConfig, ...payload.sysConfig};
         for (const server of this.rawServers) {
-          server.rateSamples = previous.get(server.id);
+          const prior = previous.get(server.id);
+          server.rateSamples = prior?.rateSamples;
+          if (prior && reportTime(prior) === reportTime(server)) server.latestMetrics = prior.latestMetrics;
+          server.observedAt = reportTime(server) || (newerReading(server, prior) ? Date.now() : prior.observedAt);
           // Some Worker versions return a report time but no explicit status.
           // Resolve it once per inventory snapshot, independently of other nodes' messages.
           if (server.is_online == null) {
@@ -861,24 +903,45 @@
             server.is_online = stamp !== null && Date.now() - stamp < 300000;
           }
         }
-        for (const update of payload.latestReportUpdates || []) {
-          const server = this.rawServers.find(s => s.id === update.serverId);
-          if (server) rememberRates(server, update.samples);
-        }
-        const replay = this.applyUpdates(this.duringSnapshot);
+        // REST inventory can lag the latest cached agent samples and the socket.
+        this.snapshotOnline = this.rawServers.filter(s => enabled(s.is_online)).length;
+        const cached = this.applyUpdates(payload.latestReportUpdates);
+        let keptNewer = false;
+        this.rawServers = this.rawServers.map(server => {
+          const prior = previous.get(server.id);
+          if (!prior?.latestMetrics || reportTime(prior) <= (reportTime(server) || 0)) return server;
+          keptNewer = true;
+          return {...server, ...prior.latestMetrics, id:server.id, name:server.name,
+            is_online:server.is_online, report_timestamp:reportTime(prior), last_updated:reportTime(prior),
+            latestMetrics:prior.latestMetrics, observedAt:prior.observedAt};
+        });
+        const replay = this.applyUpdates(updates);
         this.currentNodes = this.rawServers.map(s => this.normalizeServer(s));
-        if (payload.stats && !replay.updated) this.updateStatsFromPayload(payload.stats);
+        if (payload.stats && !cached.updated && !replay.updated && !keptNewer) this.updateStatsFromPayload(payload.stats);
         else this.updateStatsFromNodes();
         this.isLive = true;
         this.accessConfig = null;
         this.lastError = null;
-        if (!this.paused) this.connection = 'ready';
-        if (this.active && !document.hidden && !this.paused) this.connectWebSocket();
+        if (this.rawServers.length && !this.paused) {
+          const intervals = this.rawServers.filter(s => enabled(s.is_online)).map(
+            s => metric(s.wss_report_interval) || metric(s.report_interval) || 10);
+          const seconds = intervals.length ? Math.min(...intervals) : 10;
+          this.silenceDelay = Math.max(15000, Math.min(300000, seconds * 3000));
+          if (!this.streamReady && this.connection !== 'stale') this.connection = 'waiting';
+          this.connectWebSocket();
+        } else if (!this.paused) {
+          this.disconnect();
+          this.connection = 'empty';
+          this.schedule(120000);
+        }
         this.notify();
       } catch (error) {
+        if (this.duringSnapshot !== updates) return;
         this.lastError = error;
-        if (!this.paused) this.connection = this.isLive ? 'stale' : 'retry';
-        this.retryLater();
+        if (!updates.length || !this.streamReady) {
+          this.connection = this.isLive ? 'stale' : 'retry';
+          if (!this.stream?.socket && !this.rawServers.length) this.retryLater();
+        }
         this.notify();
       }
     }
@@ -886,18 +949,23 @@
     applyUpdates(updates) {
       let updated = false, unknown = false;
       for (const update of updates || []) {
+        if (!update?.serverId) continue;
         const target = this.rawServers.find(s => s.id === update.serverId);
         if (!target) { unknown = true; continue; }
         if (!Array.isArray(update.samples)) continue;
         rememberRates(target,update.samples);
         for (const sample of update.samples) {
-          const metrics = sample.data || sample.payload || sample.metrics || {};
+          const metrics = sample?.data || sample?.payload || sample?.metrics;
+          if (!metrics || typeof metrics !== 'object' || !Object.keys(metrics).length) continue;
           const ts = timestamp(sample.ts ?? sample.timestamp ?? metrics.report_timestamp ?? metrics.last_updated ?? metrics.timestamp);
-          if (ts && ts < (timestamp(target.report_timestamp ?? target.last_updated) || 0)) continue;
+          if (ts ? ts <= (reportTime(target) || 0) : !Object.keys(metrics).some(key =>
+            JSON.stringify(metrics[key]) !== JSON.stringify(target[key]))) continue;
+          target.observedAt = ts || Date.now();
           Object.assign(target, metrics);
+          target.latestMetrics = {...target.latestMetrics, ...metrics};
           if (ts) {
             target.report_timestamp = target.last_updated = ts;
-            if (Date.now()-ts < 300000) target.is_online = true;
+            if (Date.now()-ts < 300000 && metrics.is_online == null) target.is_online = true;
           }
           updated = true;
         }
@@ -910,61 +978,50 @@
       if (!this.active || document.hidden || this.connection === 'auth') return;
       this.currentNodes = this.rawServers.map(server => this.normalizeServer(server));
       this.updateStatsFromNodes();
-      if (this.ws?.readyState === WebSocket.OPEN) this.connection = 'ready';
       if (!this.grouped) this.notify();
     }
 
     connectWebSocket() {
-      const ids = this.rawServers.map(s => s.id);
-      const subscription = JSON.stringify({type:'subscribe',scope:'all',ids});
-      if (this.ws) {
-        if (this.ws.readyState === WebSocket.OPEN && this.subscription !== subscription) {
-          this.ws.send(subscription);
-          this.subscription = subscription;
-        }
-        return;
-      }
-      if (!ids.length) return;
-      const url = new URL(this.apiBase);
-      url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
-      url.pathname = '/api/ws';
-      url.searchParams.set('subscribe', 'all');
-      const token = global.farmWorkers ? global.farmWorkers.workerToken(this.apiBase) : localStorage.getItem(STORAGE_KEYS.JWT);
-      if (token && url.host !== location.host) url.searchParams.set('token', token);
-      const ws = new WebSocket(url);
-      this.ws = ws;
-      ws.onopen = () => {
-        if (ws !== this.ws) return;
-        this.subscription = JSON.stringify({type:'subscribe',scope:'all',ids:this.rawServers.map(s => s.id)});
-        ws.send(this.subscription);
-        const minutes = Number(this.siteConfig?.frontend_ws_timeout_minutes);
-        if (minutes > 0) this.wsTimeoutTimer = setTimeout(() => {
+      if (!this.rawServers.length) return;
+      this.stream ||= global.createReportStream({
+        base: this.apiBase,
+        token: () => global.farmWorkers ? global.farmWorkers.workerToken(this.apiBase) : localStorage.getItem(STORAGE_KEYS.JWT),
+        subscription: () => ({type:'subscribe', scope:'all', ids:this.rawServers.map(s => s.id)}),
+        silence: () => this.silenceDelay,
+        minutes: () => this.siteConfig?.frontend_ws_timeout_minutes,
+        snapshot: () => this.refresh(),
+        onTimeout: () => {
           this.paused = true;
           this.disconnect();
           this.connection = 'paused';
           this.notify();
-        }, minutes * 60000);
-      };
-      ws.onmessage = event => {
-        if (ws !== this.ws) return;
-        let message;
-        try { message = JSON.parse(event.data); } catch { return; }
-        if (message.type !== 'batchUpdate' || !Array.isArray(message.updates)) return;
-        this.duringSnapshot?.push(...message.updates);
-        if (!this.applyUpdates(message.updates).updated) return;
-        this.retryCount = 0;
-        this.retryDelay = 2000;
-        if (this.queueGroupRender) this.queueGroupRender(this);
-        else this.renderTimer ||= setTimeout(() => this.publishLiveSnapshot(), 1000);
-      };
-      ws.onclose = () => {
-        if (ws !== this.ws) return;
-        clearTimeout(this.wsTimeoutTimer);
-        this.ws = null;
-        this.connection = 'stale';
-        this.retryLater();
-        this.notify();
-      };
+        },
+        onStale: () => {
+          this.streamReady = false;
+          if (this.connection === 'stale') return;
+          this.connection = 'stale';
+          this.notify();
+        },
+        message: message => {
+          if (message?.type !== 'batchUpdate' || !Array.isArray(message.updates)) return false;
+          const {updated, unknown} = this.applyUpdates(message.updates);
+          if (unknown && Date.now() >= (this.nextDiscovery || 0)) {
+            this.nextDiscovery = Date.now() + 120000;
+            this.refresh();
+          }
+          if (!updated) return false;
+          this.duringSnapshot?.push(...message.updates);
+          this.streamReady = true;
+          this.connection = 'ready';
+          this.retryCount = 0;
+          this.retryDelay = 2000;
+          if (this.queueGroupRender) this.queueGroupRender(this);
+          else this.renderTimer ||= setTimeout(() => this.publishLiveSnapshot(), 1000);
+          return true;
+        }
+      });
+      this.stream.start();
+      this.stream.subscribe();
     }
   }
 
@@ -1000,7 +1057,8 @@
       const ready = this.workers.filter(worker => worker.isLive);
       this.currentNodes = ready.flatMap(worker => worker.getNodes());
       const access = this.workers.find(worker => worker.connection === 'auth') ||
-        this.workers.find(worker => ['paused', 'stale', 'retry'].includes(worker.connection));
+        this.workers.find(worker => ['paused', 'stale', 'retry'].includes(worker.connection)) ||
+        this.workers.find(worker => worker.connection === 'waiting');
       this.accessWorker = access || null;
       this.siteConfig = this.workers[0].siteConfig;
       this.connection = access?.connection ?? (ready.length ? 'ready' : 'loading');

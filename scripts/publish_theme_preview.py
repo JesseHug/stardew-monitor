@@ -21,7 +21,7 @@ def git_blob_id(data):
     return hashlib.sha1(b'blob ' + str(len(data)).encode() + b'\0' + data).hexdigest()
 
 
-def published_assets(git, owned):
+def published_assets(git, owned, branch):
     tracked = {}
     for line in git('ls-tree', '-r', 'HEAD', '--', 'assets', capture=True).stdout.splitlines():
         info, path = line.split('\t', 1)
@@ -34,6 +34,17 @@ def published_assets(git, owned):
         entries = json.loads(git('show', 'HEAD:' + manifest, capture=True).stdout)
         previous.update({f'{prefix}/{name}': digest for name, digest in entries.items()})
         previous[manifest] = tracked[manifest]
+    if not manifests and branch == 'dist':
+        # The old CI publisher wrote an archive-only tree. Read its original
+        # blobs, even if a maintainer has since added or edited files on dist.
+        legacy = git('log', '--first-parent', '-1', '--format=%H', '--extended-regexp',
+                     r'--committer=41898282\+github-actions\[bot\]@users.noreply.github.com',
+                     '--grep=^Source-Commit: [0-9a-f]{40}$', capture=True).stdout.strip()
+        if legacy:
+            for line in git('ls-tree', '-r', legacy, '--', 'assets', capture=True).stdout.splitlines():
+                info, path = line.split('\t', 1)
+                if re.fullmatch(r'assets/(?:app|landscape|music|stats|ui)/[\w./-]+', path):
+                    previous[path] = info.split()[2]
     if git('ls-files', '--', 'index.html', capture=True).stdout.strip():
         previous_index = git('show', 'HEAD:index.html', capture=True).stdout
         legacy = re.search(r'/(assets/stardew-[0-9a-f]{12})/app/detail-route\.js', previous_index)
@@ -44,7 +55,7 @@ def published_assets(git, owned):
     return tracked, {path for path, digest in previous.items() if tracked.get(path) == digest}
 
 
-def publish(package, remote):
+def publish(package, remote, *, branch=BRANCH, source_message=None):
     # Work outside both the source tree and any existing maintainer checkout.
     with tempfile.TemporaryDirectory(prefix='stardew-preview-') as tmp:
         work = Path(tmp).resolve()
@@ -53,12 +64,13 @@ def publish(package, remote):
             return subprocess.run(['git', *args], cwd=work, check=check, text=True, encoding='utf8',
                                   stdout=subprocess.PIPE if capture else None)
 
-        git('init', '--quiet', '--initial-branch=' + BRANCH)
+        git('init', '--quiet', '--initial-branch=' + branch)
         git('config', 'core.autocrlf', 'false')
         git('remote', 'add', 'origin', remote)
-        ref = 'refs/heads/' + BRANCH
+        ref = 'refs/heads/' + branch
         if git('ls-remote', '--heads', 'origin', ref, capture=True).stdout.strip():
-            git('fetch', '--quiet', '--depth=1', '--no-tags', 'origin', ref)
+            depth = ['--filter=blob:none'] if branch == 'dist' else ['--depth=1']
+            git('fetch', '--quiet', *depth, '--no-tags', 'origin', ref)
             git('update-ref', ref, 'FETCH_HEAD')
             git('read-tree', 'HEAD')
 
@@ -76,7 +88,7 @@ def publish(package, remote):
                  for name in names if name != 'index.html'}
         (work / ASSET_MANIFEST).write_text(json.dumps(owned, sort_keys=True), encoding='utf8')
         staged = names + [ASSET_MANIFEST]
-        tracked, old_assets = published_assets(git, owned) if git('ls-files', capture=True).stdout.strip() else ({}, set())
+        tracked, old_assets = published_assets(git, owned, branch) if git('ls-files', capture=True).stdout.strip() else ({}, set())
         for path in staged:
             if path != 'index.html' and path in tracked and path not in old_assets:
                 if tracked[path] != git_blob_id((work / path).read_bytes()):
@@ -87,16 +99,16 @@ def publish(package, remote):
         for i in range(0, len(staged), 64):
             git('--literal-pathspecs', 'add', '--force', '--', *staged[i:i+64])
         diff = git('diff', '--cached', '--quiet', check=False)
-        if diff.returncode == 1:
-            git('-c', 'user.name=Stardew theme publisher', '-c', 'user.email=publisher@stardew-theme.invalid',
-                'commit', '--quiet', '-m', 'Update tested theme preview')
-            git('push', 'origin', 'HEAD:' + ref)
-        else:
+        if diff.returncode not in (0, 1):
             diff.check_returncode()
+        if diff.returncode == 1 or source_message:
+            git('-c', 'user.name=Stardew theme publisher', '-c', 'user.email=publisher@stardew-theme.invalid',
+                'commit', '--quiet', '--allow-empty', '-m', source_message or 'Update tested theme preview')
+            git('push', 'origin', 'HEAD:' + ref)
         commit = git('rev-parse', 'HEAD', capture=True).stdout.strip()
         published = git('ls-remote', '--heads', 'origin', ref, capture=True).stdout.split()
         if not published or published[0] != commit:
-            raise RuntimeError('The remote preview branch differs from the tested commit.')
+            raise RuntimeError(f'The remote {branch} branch differs from the tested commit.')
         return commit
 
 

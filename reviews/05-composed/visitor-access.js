@@ -29,10 +29,16 @@
     panel.widgetId = null;
     panel.dataset.access = key;
     panel.replaceChildren();
-    panel.hidden = !['auth', 'stale', 'paused', 'retry'].includes(state);
+    const waiting = state === 'waiting';
+    panel.hidden = !waiting && !['auth', 'stale', 'paused', 'retry'].includes(state);
     if (panel.hidden) return;
     const message = document.createElement('span');
     message.setAttribute('role', 'status');
+    if (waiting) {
+      message.textContent = t('正在等待首条实时数据。');
+      panel.append(message);
+      return;
+    }
     const button = document.createElement('button');
     button.type = 'button';
     button.textContent = t('重新连接');

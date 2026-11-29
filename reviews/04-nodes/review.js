@@ -368,7 +368,7 @@ function regionFlag(node) {
 }
 
 function renderNodeSummary(node, detailUrl) {
-  const status = nodeText(node.online ? '在线' : '离线');
+  const status = nodeText(node.waitingReport ? '等待上报' : node.online ? '在线' : '离线');
   const metrics = [['CPU',node.cpu],['内存',node.ram],['磁盘',node.disk]].map(([label,percent]) => {
     const value = node.online && Number.isFinite(percent) ? percent : null;
     const level = value === null ? 'unknown' : value >= 90 ? 'high' : value >= 75 ? 'warn' : value >= 50 ? 'medium' : 'low';
@@ -549,7 +549,7 @@ function render(){
     const expiryBadge = expiry ? '<span class="expiry-notice">'+escapeText(expiry.text)+'</span>' : '';
     const report = reportMarkup(node);
     const status = '<div class="node-status-badge '+(isOnline ? 'online' : 'offline')+'"><span><i class="status-dot"></i> '+
-      nodeText(isOnline ? '在线' : '离线')+'</span>'+(!menuCard && currentView === 'list' ? expiryBadge : '')+(menuCard ? '' : report)+'</div>';
+      nodeText(node.waitingReport ? '等待上报' : isOnline ? '在线' : '离线')+'</span>'+(!menuCard && currentView === 'list' ? expiryBadge : '')+(menuCard ? '' : report)+'</div>';
     const details = menuCard ? '' : '<a class="details-link" href="'+detailUrl+'">详情 ↗</a>';
     const ipTag = node.ip ? '<span class="ip-tag">'+escapeText(node.ip)+'</span>' : '';
     const billing = menuCard ? billingMarkup(node) : '';

@@ -68,5 +68,47 @@ class PublishTest(unittest.TestCase):
                 publish(archive, str(remote))
 
 
+    def test_dist_keeps_legacy_custom_assets_and_appends_every_build(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            remote = root / 'remote.git'
+            checkout = root / 'maintainer'
+            def git(*args, cwd=root):
+                return subprocess.check_output(['git', *map(str, args)], cwd=cwd, text=True).strip()
+            git('init', '--bare', '--initial-branch=dist', remote)
+            git('clone', remote, checkout)
+            def write(name, data):
+                path = checkout / name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text(data)
+            def commit(email, msg):
+                git('add', '.', cwd=checkout)
+                git('-c', 'user.name=fixture', '-c', 'user.email=' + email, 'commit', '-qm', msg, cwd=checkout)
+                git('push', '-q', 'origin', 'HEAD:dist', cwd=checkout)
+            write('index.html', 'old')
+            write('assets/app/app-old.js', 'obsolete')
+            write('assets/app/home.css', 'old css')
+            write('assets/ui/old.png', 'original')
+            commit('41898282+github-actions[bot]@users.noreply.github.com', 'build\n\nSource-Commit: ' + 'a' * 40)
+            write('assets/ui/old.png', 'custom version')
+            write('assets/custom/notes.txt', 'custom file')
+            commit('maintainer@example.invalid', 'custom artwork')
+            parent = git('rev-parse', 'HEAD', cwd=checkout)
+            archive = root / 'theme.zip'
+            with ZipFile(archive, 'w') as bundle:
+                bundle.writestr('index.html', 'new')
+                bundle.writestr('assets/app/app-new.js', 'new')
+                bundle.writestr('assets/app/home.css', 'new css')
+            for _ in range(2):
+                sha = publish(archive, str(remote), branch='dist', source_message='fixture build')
+                def remote_git(*args):
+                    return git('--git-dir', remote, *args)
+                self.assertEqual(remote_git('rev-parse', sha + '^'), parent)
+                self.assertEqual(remote_git('show', sha + ':assets/ui/old.png'), 'custom version')
+                self.assertEqual(remote_git('show', sha + ':assets/custom/notes.txt'), 'custom file')
+                self.assertNotIn('assets/app/app-old.js', remote_git('ls-tree', '-r', '--name-only', sha))
+                parent = sha
+
+
 if __name__ == '__main__':
     unittest.main()
