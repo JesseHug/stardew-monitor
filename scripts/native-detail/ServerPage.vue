@@ -3,7 +3,7 @@ import { defineComponent, h, onMounted, onUnmounted, provide, ref } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
 import ServerDetail from './ServerDetail.vue'
 import { initFarmTheme } from './detail-theme.js'
-import { apiBases, clearWorkerProof, configFor, requestWorker, turnstileEnabled } from './monitor-runtime.js'
+import { apiBases, clearWorkerProof, configFor, requestWorker } from './monitor-runtime.js'
 import { initConfig } from '@cfsm/utils/config'
 import { setLanguage } from '@cfsm/utils/i18n'
 import { VERSION, LAST_WORKERS_VERSION } from '@cfsm/utils/api'
@@ -39,7 +39,7 @@ let stopTheme = () => {}
 function reauth(resume) {
   clearWorkerProof(base)
   const accessConfig = {...config, verified: false}
-  window.showMonitorAccess(panel.value, turnstileEnabled(config) ? 'auth' : 'retry', accessConfig, base, async () => {
+  window.showMonitorAccess(panel.value, 'auth', accessConfig, base, async () => {
     window.showMonitorAccess(panel.value, 'ready', config, base, null)
     await resume()
   })
@@ -48,6 +48,7 @@ function reauth(resume) {
 async function retry() {
   if (pending || !alive) return
   pending = true
+  status.value = '正在读取节点数据'
   try {
     config ||= await configFor(base)
     if (!alive) return
@@ -61,7 +62,7 @@ async function retry() {
     if (!alive) return
     if (response.status === 401) return window.openMonitorLogin(base)
     if (response.status === 403) {
-      status.value = '节点详情需要登录或访问验证'
+      status.value = ''
       return reauth(retry)
     }
     const data = response.ok ? await response.json() : null
@@ -92,6 +93,6 @@ onUnmounted(() => {
   <Content v-if="server" />
   <main v-else class="container detail-message">
     <RouterLink to="/" class="back-btn">{{ messages('返回') }}</RouterLink>
-    <p role="status">{{ messages(status) }}</p>
+    <p v-if="status" role="status">{{ messages(status) }}</p>
   </main>
 </template>

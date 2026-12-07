@@ -6,33 +6,23 @@ from PIL import Image
 from compose_native_farm import asset, cut, rooted, stamp
 
 
-# Coordinates are feet on the game's pixel grid. Each closed trail stays on a
-# clear aisle, pasture, or open water (including room for the duck and its wake).
+# Spawn feet are shared by the first-paint artwork and the live animals.
+# The browser chooses the subsequent journey on the active habitat map.
 HERD = [
-    ("cat", "橘猫", 17, [(665, 173), (636, 178), (597, 181), (569, 169), (547, 167),
-                         (534, 180), (585, 184), (628, 184), (661, 180)]),
-    ("White Cow", "白牛", 11, [(1347, 158), (1347, 182), (1321, 208), (1290, 234),
-                              (1260, 251), (1296, 237), (1322, 212), (1347, 180)]),
-    ("Brown Cow", "棕牛", 10, [(1291, 313), (1309, 302), (1322, 278), (1304, 258),
-                              (1282, 269), (1265, 296)]),
-    ("Sheep", "绵羊", 11, [(1193, 338), (1202, 315), (1224, 302), (1235, 319), (1218, 339)]),
-    ("Sheep", "绵羊", 9, [(1227, 382), (1211, 365), (1227, 351), (1249, 356), (1256, 377)]),
-    ("BabyBrown Cow", "小牛", 13, [(1284, 366), (1306, 354), (1321, 345), (1328, 366),
-                                 (1311, 382), (1290, 384)]),
-    ("White Cow", "白牛", 10, [(1598, 275), (1584, 256), (1593, 238), (1614, 243),
-                              (1630, 267), (1624, 296), (1607, 294)]),
-    ("White Chicken", "白鸡", 14, [(1466, 159), (1466, 183), (1483, 199), (1491, 215),
-                                 (1472, 220), (1459, 193)]),
-    ("Brown Chicken", "褐鸡", 13, [(1558, 221), (1564, 207), (1553, 190), (1536, 198), (1539, 214)]),
-    ("White Chicken", "白鸡", 12, [(1584, 203), (1596, 188), (1613, 192), (1612, 211), (1599, 218)]),
-    ("Duck", "绿头鸭", 16, [(1420, 342), (1402, 328), (1409, 308), (1433, 304),
-                           (1450, 318), (1455, 340), (1438, 350)]),
-    ("Duck", "绿头鸭", 15, [(1463, 310), (1485, 326), (1513, 331), (1526, 325),
-                           (1500, 315), (1480, 303), (1468, 292), (1457, 285), (1448, 296)]),
-    ("dog", "农场犬", 20, [(706, 179), (738, 178), (767, 172), (790, 172),
-                          (767, 182), (738, 185), (706, 183), (686, 176)]),
-    ("horse", "栗色马", 13, [(979, 178), (1005, 178), (1044, 174), (1075, 177),
-                            (1042, 183), (1005, 184), (969, 180), (945, 177)]),
+    ("cat", "橘猫", 17, (665, 173)),
+    ("White Cow", "白牛", 11, (1347, 158)),
+    ("Brown Cow", "棕牛", 10, (1291, 313)),
+    ("Sheep", "绵羊", 11, (1193, 338)),
+    ("Sheep", "绵羊", 9, (1227, 382)),
+    ("BabyBrown Cow", "小牛", 13, (1284, 366)),
+    ("White Cow", "白牛", 10, (1598, 275)),
+    ("White Chicken", "白鸡", 14, (1466, 159)),
+    ("Brown Chicken", "褐鸡", 13, (1558, 221)),
+    ("White Chicken", "白鸡", 12, (1584, 203)),
+    ("Duck", "绿头鸭", 16, (1420, 342)),
+    ("Duck", "绿头鸭", 15, (1463, 310)),
+    ("dog", "农场犬", 20, (706, 179)),
+    ("horse", "栗色马", 13, (979, 178)),
 ]
 
 
@@ -116,8 +106,7 @@ def export_scene(directory, terrain, origin, props, pond_surface=None):
                                           encoding="utf-8")
     # First paint and the script-free fallback share the live scene's positions.
     posed = list(props)
-    for kind, _, _, route in animals:
-        x, y = route[0]
+    for kind, _, _, (x, y) in animals:
         size = 32 if kind == "horse" else asset(f"Animals/{kind}.png").width // 4
         row = 8 if kind == "Duck" else 1 if kind in ("cat", "dog", "horse") else 0
         posed.append((y, x, cut(f"Animals/{kind}.png", 0, row * size, size, size)))

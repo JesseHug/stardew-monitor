@@ -95,8 +95,8 @@
           <span class="sysinfo-value sysinfo-small">{{ lastUpdateText }}</span>
         </div>
       </div>
-      <details class="hardware-details">
-        <summary>{{ farmText('硬件与系统') }}</summary>
+      <section class="hardware-details" aria-labelledby="hardware-heading">
+        <h2 id="hardware-heading">{{ farmText('硬件与系统') }}</h2>
         <div class="sysinfo-grid">
           <div class="sysinfo-item sysinfo-wide">
             <span class="sysinfo-label">💻 {{ trans.os }} / {{ trans.architecture }}</span>
@@ -123,7 +123,7 @@
             <span class="sysinfo-value sysinfo-small">{{ formatTimestamp(server.boot_time) }}</span>
           </div>
         </div>
-      </details>
+      </section>
     </div>
 
     <p v-if="historyMessage" class="history-note" role="status">{{ historyMessage }}</p>

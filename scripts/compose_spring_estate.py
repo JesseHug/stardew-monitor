@@ -51,6 +51,16 @@ def pond_surface(frame, season):
     return pond.crop((560, 96, 816, 272))
 
 
+def ground_tile(earth, x, y, rng):
+    corners = ((x, y), (x + 1, y), (x + 1, y + 1), (x, y + 1))
+    mask = sum(bit for bit, point in zip((8, 4, 2, 1), corners) if point in earth)
+    if mask == 0:
+        return rng.choice(((0, 7), (0, 7), (0, 6)))
+    if mask == 15:
+        return rng.choice(((1, 9), (2, 9), (1, 7), (3, 6)))
+    return EDGES[mask]
+
+
 def ground(scene, season):
     rng = Random(31)
     shore = pond_tiles(season)
@@ -61,19 +71,23 @@ def ground(scene, season):
     earth |= rect(4, 5, 20, 11) | rect(31, 5, 42, 11) | rect(74, 6, 99, 11)
     for y in range(ROWS):
         for x in range(COLS):
-            corners = ((x, y), (x + 1, y), (x + 1, y + 1), (x, y + 1))
-            mask = sum(bit for bit, point in zip((8, 4, 2, 1), corners) if point in earth)
-            if mask == 0:
-                source = rng.choice(((0, 7), (0, 7), (0, 6)))
-            elif mask == 15:
-                source = rng.choice(((1, 9), (2, 9), (1, 7), (3, 6)))
-            else:
-                source = EDGES[mask]
+            source = ground_tile(earth, x, y, rng)
             stamp(scene, tile(outdoors(season), *source), x * 16, y * 16)
+
+    # Center the dirt transitions on the gate and human door, both at tile centers.
+    # A single row of earth corners makes a one-tile track with native rough edges.
+    pasture = rect(74, 7, 77, 10) | rect(79, 7, 85, 10)  # Silo and barn footprints.
+    pasture |= rect(73, 11, 81, 12) | rect(80, 9, 81, 12)  # Gate to the barn's human door.
+    pasture |= rect(89, 8, 94, 10) | rect(90, 9, 92, 11)  # Small landing at the coop doors.
+    yard_rng = Random(74)
+    for y in range(4, 13):
+        for x in range(71, 99):
+            source = ground_tile(pasture, x, y, yard_rng)
+            stamp(scene, tile(outdoors(season), *source), x * 16 + 8, y * 16 + 8)
 
     stamp(scene, pond_surface(0, season), (35 + dx) * 16, (6 + dy) * 16)
 
-    main = rect(2, 10, 71, 12) | rect(70, 11, 75, 12) | rect(2, 27, 105, 28)
+    main = rect(2, 10, 71, 12) | rect(70, 11, 74, 12) | rect(2, 27, 105, 28)
     main |= rect(26, 0, 28, 28) | rect(69, 0, 71, 28)
     main |= rect(2, 6, 3, 28) | rect(104, 5, 105, 28) | rect(48, 7, 49, 28)
     floor_tiles(scene, main, (0, 12), season)
@@ -125,6 +139,10 @@ def woodland_margin(terrain, season):
             if abs(x - 776) < max(22, 125 + y * .42) or forest.random() < .13:
                 continue
             kind = forest.choice(("oak", "oak", "maple", "pine"))
+            # Recess the front of the woods around the centered music caption.
+            # Make the placement decision after sampling to retain the rest of the forest.
+            if abs(x - 776) < 164 + y * .42:
+                continue
             border_props.append((y, x, plant_tree(season, kind)))
     return expanded, (pad_x, north), border_props + left_woodland(season)
 
@@ -370,7 +388,12 @@ def compose(season, night):
     for x in range(-8, COLS * 16 + 24, 38):
         if 746 < x < 960:
             continue  # Quiet lawn for the existing music title at desktop widths.
-        props.append((rng.randint(15, 47), x, plant_tree(season, rng.choice(("oak", "maple", "pine")))))
+        foot = rng.randint(15, 47)
+        kind = rng.choice(("oak", "maple", "pine"))
+        # These two crowns formerly crossed the left half of the music title.
+        if x in (676, 714):
+            continue
+        props.append((foot, x, plant_tree(season, kind)))
     for x, y in [(63, 77), (378, 81), (687, 123), (731, 105),
                  (1079, 73), (1571, 140), (1627, 122),
                  (1696, 209), (1702, 346), (1718, 446)]:

@@ -18,7 +18,7 @@ const coreScripts = [
 ]
 const dashboardScripts = [
   'reviews/01-stats/stats.js', 'reviews/04-nodes/review.js',
-  ...['house-picker', 'estate-weather', 'estate-camera', 'composition', 'estate-life', 'music-engine', 'music']
+  ...['house-picker', 'estate-weather', 'estate-camera', 'composition', 'estate-roaming', 'estate-life', 'music-engine', 'music']
     .map(name => review + name + '.js')
 ]
 async function bundle(files) {

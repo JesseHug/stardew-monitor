@@ -60,10 +60,10 @@
     }
     message.textContent = t('完成访问验证后将自动读取节点。');
     const host = document.createElement('div');
-    panel.append(host);
     button.textContent = t('验证访问');
     button.onclick = async () => {
       button.disabled = true;
+      if (!host.isConnected) panel.append(host);
       const failed = () => {
         if (!host.isConnected) return;
         button.disabled = false;

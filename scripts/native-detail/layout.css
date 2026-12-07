@@ -44,12 +44,12 @@
 .farm-detail .extra-time-select {display:none;}
 .farm-detail .back-btn {grid-column:2;justify-self:end;align-self:start;white-space:nowrap;}
 .farm-detail .hardware-details {border-top:1px solid var(--farm-line);}
-.farm-detail .hardware-details summary {padding:10px 16px;color:var(--farm-green);font-size:13px;font-weight:650;cursor:pointer;}
+.farm-detail .hardware-details h2 {margin:0;padding:10px 16px;color:var(--farm-ink);font-size:14px;font-weight:650;}
 .farm-detail .ping-node-1 {color:var(--farm-red);}
 .farm-detail .ping-node-2 {color:var(--farm-blue);}
 .farm-detail .ping-node-3 {color:var(--farm-green);}
 .farm-detail .ping-node-4 {color:var(--farm-amber);}
-.farm-detail :is(a,button,select,summary):focus-visible {outline:2px solid var(--farm-green);outline-offset:1px;}
+.farm-detail :is(a,button,select):focus-visible {outline:2px solid var(--farm-green);outline-offset:1px;}
 .detail-message, .history-note { padding: 1rem; }
 .history-note { color: var(--text-muted); }
 .charts-container > *, .sysinfo-grid > * { min-width: 0; }
@@ -70,7 +70,7 @@
   .farm-detail .back-btn {min-height:44px;display:inline-flex;align-items:center;}
   .farm-detail .sysinfo-grid {grid-template-columns:repeat(2,minmax(0,1fr));}
   .farm-detail .sysinfo-item {padding:9px 12px;}
-  .farm-detail .hardware-details summary {padding:11px 12px;min-height:44px;}
+  .farm-detail .hardware-details h2 {padding:9px 12px;}
   .farm-detail .sysinfo-label {margin-bottom:3px;}
   .farm-detail .sysinfo-wide {grid-column:1 / -1;}
   .farm-detail .measure {display:inline-block;white-space:nowrap;}

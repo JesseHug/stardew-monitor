@@ -26,7 +26,7 @@
   world.append(terrainCanvas, canvas, hits, status);
   host.append(world);
 
-  let data, atlas, groundImage, pondLine, pondButton, visible = true;
+  let data, atlas, groundImage, pondLine, pondButton, planRoam, visible = true;
   let actors = [], particles = [], now = 0, nextBubble = 0.9, lastFrame, raf = 0;
   let selected = null, bounds;
   const bundles = new Map();
@@ -120,12 +120,12 @@
     });
   }
 
-  function makeAnimal([kind, name, speed, route], index) {
+  function makeAnimal([kind, name, speed, spawn], index) {
     const size = data.boxes[data.sheets[kind]][2] / (kind === 'horse' ? 7 : 4);
     const hit = button(nodeText('抚摸{animal}',{animal:nodeText(name)}), 'estate-animal');
-    const [x, y] = route[0];
-    const a = {kind, name, speed, route, size, hit, x, y, target: 1, heading: ['cat','dog','horse'].includes(kind) ? 1 : 0,
-      wait: index === 10 ? 0.2 : (index % 4) * 0.27, walking: false, stride: index * 0.28,
+    const [x, y] = Array.isArray(spawn[0]) ? spawn[0] : spawn;
+    const a = {kind, name, speed, pace: speed, path: [], size, hit, x, y, heading: ['cat','dog','horse'].includes(kind) ? 1 : 0,
+      wait: Math.random() * 1.8, walking: false, stride: index * 0.28,
       wet: kind === 'Duck' && inWater(x, y), wakeAt: 0.7 + index * 0.09, lovedAt: -10};
     hit.style.width = size + 'px';
     hit.style.height = (size === 16 ? 19 : 28) + 'px';
@@ -157,9 +157,17 @@
       a.wait -= dt;
       return;
     }
-    const [tx, ty] = a.route[a.target];
+    if (!a.path.length) {
+      a.path = planRoam(a.kind, a.x, a.y);
+      a.pace = a.speed * (.88 + Math.random() * .24);
+      if (!a.path.length) {
+        a.wait = 1;
+        return;
+      }
+    }
+    const [tx, ty] = a.path[0];
     const dx = tx - a.x, dy = ty - a.y, distance = Math.hypot(dx, dy);
-    const step = Math.min(distance, dt * a.speed * (a.wet ? 0.8 : 1));
+    const step = Math.min(distance, dt * a.pace * (a.wet ? 0.8 : 1));
     if (distance) {
       a.x += dx * step / distance;
       a.y += dy * step / distance;
@@ -167,21 +175,13 @@
       a.stride += step / (a.size === 16 ? 2.7 : 3.3);
       a.walking = true;
     }
-    if (a.kind === 'Duck') {
-      const wet = inWater(a.x, a.y);
-      if (wet !== a.wet) {
-        emit('splash', a.x, a.y, 24, 0.55, 0.85);
-        emit('wake', a.x, a.y, 34, 1.1, 0.7);
-      }
-      a.wet = wet;
-      if (wet && now >= a.wakeAt && distance) {
-        emit('wake', a.x - dx / distance * 5, a.y - dy / distance * 5 - 2, 22, 1.2, 0.48);
-        a.wakeAt = now + 0.82;
-      }
+    if (a.wet && now >= a.wakeAt && distance) {
+      emit('wake', a.x - dx / distance * 5, a.y - dy / distance * 5 - 2, 22, 1.2, 0.48);
+      a.wakeAt = now + 0.82;
     }
     if (step === distance) {
-      a.target = (a.target + 1) % a.route.length;
-      a.wait = a.wet ? 0.15 + Math.random() * 0.75 : 0.45 + Math.random() * 1.9;
+      a.path.shift();
+      if (!a.path.length) a.wait = a.wet ? .3 + Math.random() * 1.1 : .6 + Math.random() * 3.8;
     }
   }
 
@@ -314,7 +314,8 @@
         }),
         loadImage('sprites.' + (window.farmImageExtension || 'png'), folder),
         loadImage('ground.' + (window.farmImageExtension || 'png'), folder)
-      ]).catch(error => { bundles.delete(season); throw error; });
+      ]).then(([scene, sprites, ground]) => [scene, sprites, ground, createEstateRoaming(scene.pond)])
+        .catch(error => { bundles.delete(season); throw error; });
       bundles.set(season, bundle);
     }
     return bundles.get(season);
@@ -330,7 +331,7 @@
       try {
         const bundle = await load(key);
         if (selected !== key || key !== seasonKey() || !world.hidden) return;
-        [data, atlas, groundImage] = bundle;
+        [data, atlas, groundImage, planRoam] = bundle;
         hits.replaceChildren();
         status.textContent = '';
         particles = [];

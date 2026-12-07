@@ -4,6 +4,7 @@ import mimetypes
 import json
 import os
 import re
+import subprocess
 import sys
 from io import BytesIO
 from pathlib import Path
@@ -131,7 +132,9 @@ def check(archive, browser):
       };
     }""")
     page.goto(SITE)
-    expect(page.locator('.empty-state')).to_contain_text('登录或访问验证')
+    expect(page.locator('#monitor-access')).to_contain_text('登录站点后可继续查看节点。')
+    expect(page.locator('#monitor-access').get_by_role('link', name='登录站点')).to_be_visible()
+    expect(page.locator('#cards .empty-state')).to_have_count(0)
     expect(page.locator('.stats .stat-label')).to_have_text(['实时流量', '全部节点', '在线', '离线'])
     expect(page.locator('.stats .stat-value strong')).to_have_text(['—'] * 4)
     expect(page.locator('#cards article')).to_have_count(0)
@@ -148,11 +151,22 @@ def check(archive, browser):
     expect(page.locator('.monitor-card .name')).to_have_text(NODE['name'])
     expect(page.locator('.system-badge img')).to_have_attribute('src', '/os-icons/os-debian.svg')
     connections = page.locator('.monitor-card .transfer-grid > .card-connections:last-child')
-    expect(connections).to_have_text('连接数TCP 128UDP 0')
+    expect(connections.locator('.connection-reading')).to_have_text(['TCP 连接数 128', 'UDP 连接数 0'])
     page.wait_for_function('window.cfsmAdapter.ws?.readyState === WebSocket.OPEN')
     sockets[-1].send(json.dumps({'type':'batchUpdate', 'updates': [{'serverId':NODE['id'],
-        'samples':[{'data':{'tcp_conn':142, 'udp_conn':None}}]}]}))
-    expect(connections).to_have_text('连接数TCP 142UDP —')
+        'samples':[{'data':{'tcp_conn':123456, 'udp_conn':None}}]}]}))
+    expect(connections.locator('b')).to_have_text(['123,456', '—'])
+    original_viewport = page.viewport_size
+    for width in (360, 1440):
+        page.set_viewport_size({'width':width, 'height':800})
+        pairs = connections.locator('.connection-reading').all()
+        totals = page.locator('.transfer-direction .cycle-total').all()
+        for pair, total in zip(pairs, totals, strict=True):
+            bounds, column = pair.bounding_box(), total.bounding_box()
+            number = pair.locator('b').bounding_box()
+            assert abs(bounds['x'] - column['x']) < 1
+            assert abs((number['x'] + number['width']) - (column['x'] + column['width'])) < 1
+    page.set_viewport_size(original_viewport)
     check_system_fonts(page, ['#music-current', '.region-tab', '.monitor-card .name', '.credit-link',
                               '.site-sign strong', '#season-time', '.time-sign-copy strong', '#farm-temperature'])
     assert not any('/ServerPage-' in path for path, _ in visits)
@@ -208,6 +222,11 @@ def check(archive, browser):
         expect(page.locator('.back-btn svg')).to_have_count(0)
         for width in (320, 1440):
             page.set_viewport_size({'width':width, 'height':844})
+            hardware = page.get_by_role('region', name='硬件与系统')
+            expect(hardware.get_by_role('heading', level=2)).to_be_visible()
+            expect(hardware.get_by_text(NODE['os'], exact=False)).to_be_visible()
+            for field in hardware.locator('.sysinfo-item').all():
+                expect(field).to_be_visible()
             selector = page.locator('.time-selector').bounding_box()
             back = page.locator('.back-btn').bounding_box()
             assert selector['x'] + selector['width'] <= back['x'] and abs(selector['y']-back['y']) <= 1
@@ -216,10 +235,6 @@ def check(archive, browser):
                 expect(page.locator('.time-btn:visible')).to_have_count(3)
                 expect(page.get_by_role('combobox', name='更多时间范围')).to_be_visible()
                 assert selector['height'] <= 48, selector
-        hardware = page.locator('.hardware-details')
-        expect(hardware.locator('.sysinfo-item').first).to_be_hidden()
-        hardware.locator('summary').click()
-        expect(hardware.locator('.sysinfo-item').first).to_be_visible()
         page.reload()
         expect(page.locator('.terminal-title')).to_have_text(NODE['name'])
         expect(page.locator('.host-card')).to_have_css('background-color', surface)
@@ -301,10 +316,29 @@ def check(archive, browser):
               const mode=document.body.classList.contains('night') ? 'night':'day';
               return img.complete && img.naturalWidth && img.src.includes(document.body.dataset.season+'-'+mode);
             })""")
-            if not page.locator('body').evaluate("body => body.classList.contains('night')"):
-                expect(page.locator('.estate-animal').first).to_be_attached()
+            world = page.locator('.estate-world')
+            if page.locator('body').evaluate("body => body.classList.contains('night')"):
+                expect(world).to_be_hidden()
+            else:
+                expect(world).to_be_visible()
+                expect(world.locator('.estate-animal')).to_have_count(3 if season == 'winter' else 14)
+                expect(world.locator('.estate-pond')).to_have_count(0 if season == 'winter' else 1)
             expect(music_control).to_have_attribute('data-state', 'off')
             expect(music_control).to_have_attribute('data-playing', '')
+    # A reduced-motion scene holds its pose; switching the preference back resumes from it.
+    positions = "() => Array.from(document.querySelectorAll('.estate-animal'), a => a.style.transform).join('|')"
+    page.locator('#season-preview').select_option('spring')
+    if page.locator('body').evaluate("body => body.classList.contains('night')"):
+        page.locator('#view-mode').click()
+    expect(page.locator('.estate-world')).to_be_visible()
+    expect(page.locator('.estate-animal')).to_have_count(14)
+    page.locator('.hero-scene').scroll_into_view_if_needed()
+    still = page.evaluate(positions)
+    page.wait_for_timeout(250)
+    assert page.evaluate(positions) == still
+    page.emulate_media(reduced_motion='no-preference')
+    page.wait_for_function('before => (' + positions + ')() !== before', arg=still)
+    page.emulate_media(reduced_motion='reduce')
     toggle.click()
     expect(music_control).to_have_attribute('data-state', 'playing')
     expect(music_control).to_have_attribute('data-playing', music_control.get_attribute('data-track'))
@@ -494,6 +528,9 @@ def check(archive, browser):
             page.evaluate("localStorage.removeItem('turnstile_verified')")
             nodes[0].update(net_in_speed=0, net_out_speed=None, ram_used=None, cpu=0)
             page.goto(SITE+'/#/server/probe-1')
+        access_panel = page.locator('.detail-access' if deep_link else '#monitor-access')
+        expect(access_panel.get_by_role('status')).to_contain_text('完成访问验证后将自动读取节点')
+        expect(page.locator('.detail-message [role=status]' if deep_link else '#cards .empty-state')).to_have_count(0)
         page.get_by_role('button',name='验证访问').click()
         page.get_by_role('button',name='Complete test challenge').click()
         if deep_link:
@@ -797,6 +834,7 @@ def check_startup_error(archive, browser):
 
 
 if __name__ == '__main__':
+    subprocess.run(['node', str(ROOT / 'scripts/test_estate_roaming.cjs')], check=True)
     with ZipFile(ROOT / 'release/stardew-monitor.zip') as archive, sync_playwright() as driver:
         assert archive.testzip() is None
         channel = os.getenv('STARDEW_TEST_BROWSER') or ('msedge' if sys.platform == 'win32' else None)

@@ -230,8 +230,9 @@ function renderTransfer(node, up, down) {
   let connections = '';
   if (node.online && (Number.isFinite(node.tcp) || Number.isFinite(node.udp))) {
     const counts = [['TCP', node.tcp], ['UDP', node.udp]].map(([protocol, count]) =>
-      '<span>'+protocol+' <b>'+(Number.isFinite(count) ? count.toLocaleString(window.farmLocale) : '—')+'</b></span>');
-    connections = '<div class="card-connections"><span>'+nodeText('连接数')+'</span><span class="connection-values">'+counts.join('')+'</span></div>';
+      '<div class="connection-reading"><span>'+nodeText('{protocol} 连接数',{protocol})+'</span> <b>'+
+      (Number.isFinite(count) ? count.toLocaleString(window.farmLocale) : '—')+'</b></div>');
+    connections = '<div class="card-connections">'+counts.join('')+'</div>';
   }
   const limit = node.unlimited ? '∞' : node.trf?.[2];
   let quota = '';
@@ -476,9 +477,10 @@ function syncCardElement(current, next) {
 
 function render(){
   const adapter = window.cfsmAdapter;
+  const accessPanel = document.getElementById('monitor-access');
+  const worker = adapter?.accessWorker || adapter;
   if (adapter?.liveOnly) {
-    const worker = adapter.accessWorker || adapter;
-    window.showMonitorAccess?.(document.getElementById('monitor-access'), worker.connection,
+    window.showMonitorAccess?.(accessPanel, worker.connection,
       worker.accessConfig || worker.siteConfig, worker.apiBase, () => worker.init());
   }
   syncRegionFilters();
@@ -502,11 +504,14 @@ function render(){
   }
 
   if(!nodes || nodes.length === 0){
+    if (worker?.connection === 'auth' && accessPanel && !accessPanel.hidden) {
+      cards.replaceChildren();
+      return;
+    }
     const empty = document.createElement('p');
     empty.className = 'empty-state';
     empty.setAttribute('role', 'status');
     empty.textContent = nodeText('暂无监控节点。请在管理后台配置服务器探针。');
-    const adapter = window.cfsmAdapter;
     if (adapter?.liveOnly && !adapter.isLive) {
       empty.textContent = adapter.lastError
         ? nodeText('暂时无法读取节点。') + nodeText(adapter.lastError.message)

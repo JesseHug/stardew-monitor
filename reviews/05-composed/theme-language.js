@@ -58,7 +58,7 @@
     '正在切换至{scene}':['Switching to {scene}','{scene}に切り替え中'], '场景':['Farm','農場'], '随季节与昼夜切换':['Seasonal soundtrack','季節と時間に合わせて再生'],
     '系统':['System','システム'], '内存':['Memory','メモリ'], '磁盘':['Disk','ディスク'], '负载':['Load','負荷'], '上行':['Upload','上り'], '下行':['Download','下り'],
     '上传':['Upload','送信'], '下载':['Download','受信'], '剩余流量':['Traffic left','残り通信量'], '本期出站':['Cycle sent','今期の送信'], '本期入站':['Cycle received','今期の受信'],
-    '连接数':['Connections','接続数'],
+    '{protocol} 连接数':['{protocol} connections','{protocol} 接続数'],
     '本期流量':['Cycle traffic','今期の通信量'], '本期配额':['Cycle quota','今期の通信量上限'],
     '更多':['More','その他'], '更多时间范围':['More time ranges','その他の期間'], '硬件与系统':['Hardware & system','ハードウェアとシステム'],
     '最后上报：{age}':['Last report: {age}','最終報告：{age}'], '{age}前':['{age} ago','{age}前'],
