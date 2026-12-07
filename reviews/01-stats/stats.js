@@ -14,7 +14,8 @@ function renderStats(currentStats) {
     row.innerHTML = entries.map(e => {
       const val = currentStats && currentStats[e.key] !== undefined ? currentStats[e.key] : e.value;
       const unit = e.key === 'realtime' ? currentStats?.realtimeUnit ?? e.unit : e.unit;
-      const detail = e.key === 'realtime' ? currentStats?.realtimeDetail ?? e.detail : e.detail;
+      // Keep the same space for the direction breakdown while first readings are pending.
+      const detail = e.key === 'realtime' ? (currentStats?.realtimeDetail ?? e.detail) || '&nbsp;' : e.detail;
       const icon = `${assetRoot}/${e.icon}.png`;
       return `<div class="stat ${e.key}"><div class="stat-icon"><img class="${e.icon}" src="${window.farmAsset?.(icon) ?? icon}" alt="${e.alt}">${e.key==='realtime'?`<span class="transfer-arrows">${arrowArt}</span>`:''}</div><div class="stat-copy"><div class="stat-label">${window.farmText?.(e.label) ?? e.label}</div><div class="stat-value"><strong>${val}</strong>${unit?`<span class="unit">${unit}</span>`:''}</div>${detail?`<div class="flow-breakdown">${detail}</div>`:''}</div></div>`;
     }).join('');

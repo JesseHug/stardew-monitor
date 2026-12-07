@@ -332,12 +332,20 @@ function syncRegionFilters() {
     button.setAttribute('aria-pressed', String(selected));
   }
 }
-let currentView = 'grid';
-try {
-  const requested = new URLSearchParams(location.search).get('view');
-  const savedV = ['grid','list'].includes(requested) ? requested : localStorage.getItem('cfsm_stardew_view');
-  if (savedV === 'list') currentView = 'list';
-} catch {}
+let currentView = window.farmNodeView?.() || 'grid';
+let observedCard;
+const rowObserver = menuCard && window.ResizeObserver && new ResizeObserver(entries => {
+  for (const {target} of entries) {
+    if (target !== observedCard || !target.isConnected) continue;
+    window.farmNodeRowHeight?.(currentView, target.getBoundingClientRect().height);
+  }
+});
+function rememberFirstRow(card) {
+  if (!rowObserver || card === observedCard) return;
+  rowObserver.disconnect();
+  observedCard = card;
+  if (card) rowObserver.observe(card);
+}
 
 function expiryInfo(date, today = new Date()) {
   const parts = /^(\d{4})-(\d{2})-(\d{2})(?:$|[T ])/.exec(date || '');
@@ -479,10 +487,15 @@ function render(){
   const adapter = window.cfsmAdapter;
   const accessPanel = document.getElementById('monitor-access');
   const worker = adapter?.accessWorker || adapter;
+  const state = adapter?.liveOnly && !adapter.isLive && navigator.onLine === false && worker.connection === 'loading'
+    ? 'retry' : worker?.connection;
   if (adapter?.liveOnly) {
-    window.showMonitorAccess?.(accessPanel, worker.connection,
+    window.showMonitorAccess?.(accessPanel, state,
       worker.accessConfig || worker.siteConfig, worker.apiBase, () => worker.init());
   }
+  const loading = Boolean(adapter?.liveOnly && !adapter.isLive && !adapter.lastError && ['loading','waiting'].includes(state));
+  cards.setAttribute('aria-busy', String(loading));
+  document.querySelector('[data-stats]')?.setAttribute('aria-busy', String(loading));
   syncRegionFilters();
   const search = document.querySelector('#search');
   const q = search ? search.value.trim().toLowerCase() : '';
@@ -504,7 +517,16 @@ function render(){
   }
 
   if(!nodes || nodes.length === 0){
-    if (worker?.connection === 'auth' && accessPanel && !accessPanel.hidden) {
+    rememberFirstRow(null);
+    const placeholder = cards.querySelector('.node-loading-row');
+    if (loading && placeholder) {
+      placeholder.setAttribute('aria-label', nodeText('正在读取节点数据'));
+      const height = window.farmNodeRowHeight?.(currentView);
+      if (height) placeholder.style.setProperty('--node-row-height', height + 'px');
+      else placeholder.style.removeProperty('--node-row-height');
+      return;
+    }
+    if ((state === 'auth' || state === 'retry') && accessPanel && !accessPanel.hidden) {
       cards.replaceChildren();
       return;
     }
@@ -620,6 +642,7 @@ function render(){
     place(card, shown - 1);
   }
   for (const stale of previous.values()) stale.remove();
+  rememberFirstRow(shown && !q && currentRegion === 'all' ? cards.firstElementChild : null);
 
   if(!shown){
     const empty = document.createElement('p');

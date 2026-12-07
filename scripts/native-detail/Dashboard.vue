@@ -6,8 +6,15 @@ import { apiBases, configFor } from './monitor-runtime.js'
 const props = defineProps({ active: Boolean })
 const title = document.title
 const homeAsset = window.farmAsset
+const firstNodeView = window.farmNodeView()
+const nodeLoadingLabel = window.farmText('正在读取节点数据')
+const firstRowHeight = window.farmNodeRowHeight(firstNodeView)
 const { season, night } = window.estateStart
 const poster = window.estatePoster
+const firstFooter = side => window.farmFooterAsset(season, night, side)
+function markFooterImage({ currentTarget: image }) {
+  image.toggleAttribute('data-loaded', image.complete && image.naturalWidth > 0)
+}
 const adminHref = (apiBases[0] === location.origin ? '' : apiBases[0]) + '/admin#/admin'
 let setVisible
 

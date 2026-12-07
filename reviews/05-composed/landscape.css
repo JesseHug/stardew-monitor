@@ -236,17 +236,25 @@
 .landscape-preview[data-farm-art="native"] .hero-viewport:has(.estate-world:not([hidden])) { overflow: clip; }
 .landscape-preview[data-farm-art="native"] .content-panel {padding-bottom:0;}
 .landscape-preview[data-farm-art="native"] .monitor-page .seasonal-footer {
-  --footer-depth:clamp(44px,10vw,82px);
+  --footer-depth:clamp(44px,10vw,104px);
+  display:grid;
+  grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);
+  column-gap:6px;
   height:var(--footer-depth);
-  margin-top:clamp(4px,.5vw,8px);
+  margin-top:4px;
   background: transparent !important;
 }
 .landscape-preview[data-farm-art="native"] :is(.footer-flora, .footer-fence) {
-  width:min(42%,calc(var(--footer-depth) * 3.0769));
+  position:static;
+  align-self:end;
+  width:min(100%,320px,calc(var(--footer-depth) * 320 / 104));
 }
+.landscape-preview[data-farm-art="native"] .footer-flora {justify-self:start;}
+.landscape-preview[data-farm-art="native"] .footer-fence {justify-self:end;}
 .landscape-preview[data-farm-art="native"] .footer-credit {
-  top:50%;bottom:auto;transform:translate(-50%,-50%);
+  position:static;align-self:center;justify-self:center;transform:none;max-width:100%;
 }
+html[data-farm-spa] .seasonal-footer [data-footer-side]:not([data-loaded]) {visibility:hidden;}
 .landscape-preview[data-farm-art="native"][data-season] :is(.footer-flora, .footer-fence) img {
   transform: none;
   filter: none;
@@ -275,7 +283,7 @@
     margin:0;gap:0;filter:drop-shadow(0 1px 2px #172817);
   }
   .landscape-preview[data-farm-art="native"] #music-toggle { width:44px;height:44px; }
-  .landscape-preview[data-farm-art="native"] .footer-credit {top:4px;transform:translateX(-50%);}
+  .landscape-preview[data-farm-art="native"] .footer-credit {align-self:start;margin-top:4px;}
 }
 
 /* The HUD uses single-color symbols on a 24-unit grid, like the music controls. */

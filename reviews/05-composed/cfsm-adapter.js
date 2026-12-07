@@ -12,6 +12,28 @@
 (function (global) {
   'use strict';
 
+  global.farmNodeView = () => {
+    try {
+      const requested = new URLSearchParams(location.search).get('view');
+      if (requested === 'grid' || requested === 'list') return requested;
+      return localStorage.getItem('cfsm_stardew_view') === 'list' ? 'list' : 'grid';
+    } catch { return 'grid'; }
+  };
+  // Refresh can reserve the actual first row with only a viewport width and a height.
+  // Store no node names, readings or identities. A changed viewport uses the CSS default.
+  global.farmNodeRowHeight = (view, height) => {
+    try {
+      const key = 'farm-row-size-' + view;
+      if (height >= 48 && height <= 1800) {
+        sessionStorage.setItem(key, JSON.stringify([innerWidth, Math.ceil(height)]));
+      } else {
+        const [width, saved] = JSON.parse(sessionStorage.getItem(key) || '[]');
+        if (width === innerWidth && Number.isInteger(saved) && saved >= 48 && saved <= 1800) return saved;
+      }
+    } catch {}
+    return null;
+  };
+
   // 21 款经过像素对齐与灯光校准的建筑完整清单
   const BUILDINGS = [
     'beach-3', 'big-shed-3', 'deluxe-coop-3', 'elliott-3', 'farmhouse-3',

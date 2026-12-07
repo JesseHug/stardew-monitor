@@ -34,6 +34,8 @@
   const night = demo ? demo[2] === 'night' : state.phase === 'night';
   window.estateStart = {visitor, season, night, demo: Boolean(demo)};
   window.farmImageExtension = document.documentElement.dataset.farmSpa === undefined ? 'png' : 'webp';
+  window.farmFooterAsset = (season, night, side) => window.farmAsset(
+    `../../assets/landscape/native-spring-estate/footer/${season}-${night ? 'night' : 'day'}-${side}.${window.farmImageExtension}`);
   window.nodeFarmSprite = (id, windows = false) => window.farmAsset(
     '../../assets/ui/estate/' + (windows ? 'windows/' : '') + encodeURIComponent(id) + '.png');
 })();

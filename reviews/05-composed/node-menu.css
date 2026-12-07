@@ -380,3 +380,37 @@
 .night .house-dialog {background:#202d43;border-color:#5a7591;color:#f3f2e9;}
 .night .house-dialog button {border-color:#64768e;}
 .night .house-choices [aria-pressed="true"] {background:#2d504c;outline-color:#88caaa;}
+.stat-loading .stat-icon::after,.stat-loading .stat-copy {
+  background:color-mix(in srgb,var(--farm-muted) 16%,transparent);
+}
+.stat-loading .stat-icon::after {content:"";display:block;width:22px;height:34px;border-radius:3px;}
+.stat-loading .stat-copy {height:32px;max-width:72px;border-radius:3px;}
+@media(min-width:661px) {.stat-loading.realtime {min-height:68px;}}
+@media(min-width:661px) and (max-width:970px) {.stat-loading.realtime {min-height:63px;}}
+.node-loading-row {
+  --load-ink:color-mix(in srgb,var(--farm-muted) 13%,transparent);
+  display:grid;grid-column:1/-1;grid-template-columns:inherit;column-gap:inherit;
+  grid-template-rows:var(--node-row-height, 34rem);grid-auto-rows:0;row-gap:0;
+  overflow:hidden;pointer-events:none;
+}
+.node-loading-row > i {
+  position:relative;overflow:hidden;min-height:0;min-width:0;box-sizing:border-box;
+  border:1px solid var(--farm-line);border-radius:5px;background:var(--farm-paper);
+}
+.node-loading-row > i::before,.node-loading-row > i::after {content:"";position:absolute;inset:1.25rem;}
+.node-loading-row > i::before {
+  background:linear-gradient(var(--load-ink) 0 0) left top / 36px 42px,
+    linear-gradient(var(--load-ink) 0 0) 50px 5px / 28% 10px,
+    linear-gradient(var(--load-ink) 0 0) 50px 25px / 18% 8px;
+  background-repeat:no-repeat;
+}
+.node-loading-row > i::after {
+  top:5.75rem;border-radius:3px;
+  background:repeating-linear-gradient(to bottom,var(--load-ink) 0 6px,transparent 6px 52px);
+}
+#cards.list-view .node-loading-row {grid-template-rows:var(--node-row-height, 8rem);}
+#cards.list-view .node-loading-row > i::after {top:4.5rem;}
+@media(max-width:660px) {
+  .node-loading-row {grid-template-rows:var(--node-row-height, 32rem);}
+  #cards.list-view .node-loading-row {grid-template-rows:var(--node-row-height, 7rem);}
+}

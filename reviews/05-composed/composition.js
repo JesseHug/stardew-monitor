@@ -136,8 +136,11 @@ function updateModularFooter(seasonKey, postcardRoot, isNight) {
   for (const [selector, side] of [['.flora-img', 'left'], ['.fence-img', 'right']]) {
     const img = document.querySelector(selector);
     if (img && nativeFarm) {
-      const src = farmAsset(`../../assets/landscape/native-spring-estate/footer/${validSeason}-${isNight ? 'night' : 'day'}-${side}.${window.farmImageExtension || 'png'}`);
-      if (img.getAttribute('src') !== src) img.src = src;
+      const src = window.farmFooterAsset(validSeason, isNight, side);
+      if (img.getAttribute('src') !== src) {
+        img.removeAttribute('data-loaded');
+        img.src = src;
+      }
       continue;
     }
     if (img && postcardRoot) {

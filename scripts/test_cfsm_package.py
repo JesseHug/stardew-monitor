@@ -269,7 +269,7 @@ def check(archive, browser):
         footer = page.locator('#seasonal-footer').bounding_box()
         cards = page.locator('#cards').bounding_box()
         gap = footer['y'] - cards['y'] - cards['height']
-        assert 0 <= gap <= 8 and footer['height'] <= (82 if width == 1920 else 44), (width, gap, footer)
+        assert 0 <= gap <= 8, (width, gap, footer)
         pictures = []
         for _ in range(2):
             icons = page.locator('.node-toolbar svg')
@@ -817,6 +817,119 @@ def check_mobile_stream_recovery(archive, browser, device):
     page.close()
 
 
+def check_cold_home(archive, browser, width):
+    """Hold config and the first snapshot independently, just as in a slow refresh."""
+    mobile = width < 600
+    page = browser.new_page(viewport={'width':width, 'height':844 if mobile else 1080},
+                            device_scale_factor=2 if mobile else 1, is_mobile=mobile,
+                            has_touch=mobile, reduced_motion='reduce', timezone_id='Asia/Hong_Kong')
+    gates = {path: [] for path in ('/api/config', '/api/servers')}
+    pending_art = []
+    fail_left = False
+    def serve(route):
+        url = urlsplit(route.request.url)
+        if url.hostname != 'monitor.test':
+            return route.abort()
+        if url.path in gates:
+            gates[url.path].append(route)
+            return  # The test releases this request after checking the rendered layout.
+        if url.path == '/api/config':
+            return route.fulfill(json={'site_title':'农场测试'})
+        if '/footer/' in url.path:
+            if pending_art is not None:
+                pending_art.append(route)
+                return
+            if fail_left and url.path.endswith('-left.webp'):
+                return route.fulfill(status=404)
+        name = unquote(url.path).lstrip('/') or 'index.html'
+        if name not in archive.namelist():
+            return route.fulfill(status=404)
+        mime = 'text/javascript' if name.endswith('.js') else mimetypes.guess_type(name)[0]
+        return route.fulfill(body=archive.read(name), content_type=mime or 'application/octet-stream')
+
+    def release(path, data):
+        requests = gates.pop(path)
+        assert requests, ('expected a pending request', path)
+        for route in requests:
+            route.fulfill(json=data)
+
+    page.route('**/*', serve)
+    page.route_web_socket('**/api/ws*', lambda socket: socket.on_message(lambda _: None))
+    def geometry():
+        return page.evaluate("""() => {
+          const rect = s => document.querySelector(s).getBoundingClientRect();
+          return {stats:rect('.summary-strip').height, cards:rect('#cards').height,
+            gap:rect('#seasonal-footer').top-rect('#cards').bottom};
+        }""")
+    def check_pending():
+        expect(page.locator('#cards[aria-busy="true"] .node-loading-row')).to_be_visible()
+        expect(page.locator('[data-stats]')).to_have_attribute('aria-busy', 'true')
+        assert not page.locator('#cards [data-key], #cards .empty-state').count()
+        values = page.locator('.stats .stat-value strong').all_text_contents()
+        assert not any(re.search(r'\d', v) for v in values), ('invented reading', values)
+        box = geometry()
+        assert box['stats'] > 36 and box['cards'] > 180, (width, box)
+        return box
+
+    try:
+        with page.expect_request(re.compile(r'/footer/[^/]+-left\.webp'), timeout=8000), \
+                page.expect_request(re.compile(r'/footer/[^/]+-right\.webp'), timeout=8000):
+            page.goto(SITE, wait_until='domcontentloaded')
+        expect(page.locator('.hero-art')).to_be_visible()
+        for art in ('.flora-img', '.fence-img'):
+            expect(page.locator(art)).to_be_hidden()
+        routes, pending_art = pending_art, None
+        assert len(routes) == 2, 'both footer sides must start loading before config'
+        for route in routes:
+            route.fulfill(content_type='image/webp', body=archive.read(urlsplit(route.request.url).path[1:]))
+        # This independently decodes the images with the configuration request still held.
+        page.wait_for_function(r"""() => {
+          const hero=document.querySelector('.hero-art');
+          const match=hero?.src.match(/(spring|summer|fall|winter)-(day|night)\.webp/);
+          return match && ['left','right'].every((side,i)=>{
+            const img=document.querySelector(i ? '.fence-img' : '.flora-img');
+            return img?.src.includes('/footer/'+match[1]+'-'+match[2]+'-'+side+'.webp') &&
+                img.complete && img.naturalWidth===320 && img.naturalHeight===104;
+          });
+        }""", timeout=6000)
+        early = check_pending()
+        with page.expect_request(re.compile(r'/api/servers(?:\?|$)')):
+            release('/api/config', {'site_title':'农场测试'})
+        page.evaluate('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))')
+        pending = check_pending()
+        release('/api/servers', {'servers':[NODE]})
+        expect(page.locator('#cards .monitor-card .name')).to_have_text(NODE['name'])
+        expect(page.locator('.total strong')).to_have_text('1')
+        expect(page.locator('#cards .node-loading-row')).to_be_hidden()
+        expect(page.locator('[data-stats][aria-busy="true"]')).to_have_count(0)
+        loaded = geometry()
+        for box in (early, pending):
+            assert abs(box['stats'] - loaded['stats']) <= 10, ('overview changed height', width, box, loaded)
+            assert box['cards'] >= loaded['cards'] * .78, ('first row collapsed', width, box, loaded)
+        assert 0 <= loaded['gap'] <= 8, ('unneeded space below cards', width, loaded)
+        assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+        left, right = (page.locator(s).bounding_box() for s in ('.flora-img','.fence-img'))
+        assert left['x'] >= -1 and right['x'] + right['width'] <= width + 1
+        assert left['x'] + left['width'] < right['x']
+        for side in (left, right):
+            assert abs(side['width']/side['height'] - 320/104) < .04, side
+            if mobile:
+                assert side['width'] <= width * .42 + 1, side
+            else:
+                assert abs(side['width']-320) < 1 and abs(side['height']-104) < 1, side
+        # A missing seasonal decoration must not show Chrome's broken-image frame.
+        fail_left = True
+        next_season = 'winter' if page.locator('body').get_attribute('data-season') != 'winter' else 'summer'
+        page.locator('#season-preview').select_option(next_season)
+        failed = page.locator('.flora-img')
+        expect(failed).to_have_attribute('src', re.compile('/'+next_season+'-'))
+        page.wait_for_function("document.querySelector('.flora-img').complete && !document.querySelector('.flora-img').naturalWidth")
+        expect(failed).to_be_hidden()
+        expect(page.locator('.fence-img')).to_be_visible()
+    finally:
+        page.close()
+
+
 def check_startup_error(archive, browser):
     page = browser.new_page()
 
@@ -839,6 +952,8 @@ if __name__ == '__main__':
         assert archive.testzip() is None
         channel = os.getenv('STARDEW_TEST_BROWSER') or ('msedge' if sys.platform == 'win32' else None)
         browser = driver.chromium.launch(channel=channel)
+        for width in (1920, 390):
+            check_cold_home(archive, browser, width)
         check_mobile_stream_recovery(archive, browser, driver.devices['Pixel 7'])
         check(archive, browser)
         check_multiple_workers(archive, browser)

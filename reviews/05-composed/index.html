@@ -93,7 +93,12 @@
       </header>
 
       <section class="summary-strip" aria-label="服务器统计">
-        <div class="stats" data-stats data-asset-root="../01-stats/assets"></div>
+        <div class="stats" data-stats data-asset-root="../01-stats/assets" aria-busy="true">
+          <div class="stat realtime stat-loading" aria-hidden="true"><i class="stat-icon"></i><i class="stat-copy"></i></div>
+          <div class="stat stat-loading" aria-hidden="true"><i class="stat-icon"></i><i class="stat-copy"></i></div>
+          <div class="stat stat-loading" aria-hidden="true"><i class="stat-icon"></i><i class="stat-copy"></i></div>
+          <div class="stat stat-loading" aria-hidden="true"><i class="stat-icon"></i><i class="stat-copy"></i></div>
+        </div>
       </section>
 
       <section class="content-panel">
@@ -138,18 +143,22 @@
           </div>
         </div>
         <div id="monitor-access" class="monitor-access" hidden></div>
-        <div id="cards" class="cards node-menu"></div>
+        <div id="cards" class="cards node-menu" aria-busy="true">
+          <div class="node-loading-row" role="status" aria-label="正在读取节点数据">
+            <i aria-hidden="true"></i><i aria-hidden="true"></i><i aria-hidden="true"></i><i aria-hidden="true"></i>
+          </div>
+        </div>
       </section>
 
       <div id="seasonal-footer" class="seasonal-footer" aria-label="四季像素景观收尾">
         <div class="footer-flora" aria-hidden="true">
-          <img class="flora-img"  alt="" width="320" height="104">
+          <img class="flora-img" data-footer-side="left" alt="" width="320" height="104">
         </div>
         <div class="footer-credit">
           <a href="https://github.com/huilang-me/CF-Server-Monitor" target="_blank" rel="noopener noreferrer" class="credit-link">Powered by CF-Server-Monitor</a>
         </div>
         <div class="footer-fence" aria-hidden="true">
-          <img class="fence-img"  alt="" width="320" height="104">
+          <img class="fence-img" data-footer-side="right" alt="" width="320" height="104">
         </div>
       </div>
     </section>
