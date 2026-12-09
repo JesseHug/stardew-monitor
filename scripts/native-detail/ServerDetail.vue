@@ -27,7 +27,7 @@
     
     <div v-if="loading" class="loading-state">
       <div class="loading-spinner"></div>
-      <div class="loading-text">$ {{ trans.loading }}</div>
+      <div class="loading-text">{{ trans.loading }}</div>
     </div>
 
     <template v-else>
@@ -59,31 +59,31 @@
     <div class="host-card">
       <div class="sysinfo-grid" id="info-panel">
         <div class="sysinfo-item">
-          <span class="sysinfo-label">⏱ {{ trans.uptime }}</span>
+          <span class="sysinfo-label"><SysinfoIcon name="uptime" />{{ trans.uptime }}</span>
           <span class="sysinfo-value">{{ formatUptime(server.boot_time) }}</span>
         </div>
         <div class="sysinfo-item" v-if="isShown('show_expire') && server.expire_date">
-          <span class="sysinfo-label">📅 {{ trans.expire }}</span>
+          <span class="sysinfo-label"><SysinfoIcon name="expire" />{{ trans.expire }}</span>
           <span class="sysinfo-value" :class="{ 'expired': isExpired }">{{ expireDaysText }}</span>
         </div>
         <div class="sysinfo-item">
-          <span class="sysinfo-label">📊 {{ trans.loadAvg }}</span>
+          <span class="sysinfo-label"><SysinfoIcon name="load" />{{ trans.loadAvg }}</span>
           <span class="sysinfo-value highlight">{{ server.load_avg || '—' }}</span>
         </div>
         <div class="sysinfo-item">
-          <span class="sysinfo-label">🌐 {{ trans.totalTraffic }}</span>
+          <span class="sysinfo-label"><SysinfoIcon name="traffic" />{{ trans.totalTraffic }}</span>
           <span class="sysinfo-value sysinfo-small"><span class="measure">↓ {{ formatBytes(server.net_rx) }}</span> / <span class="measure">↑ {{ formatBytes(server.net_tx) }}</span></span>
         </div>
         <div class="sysinfo-item">
-          <span class="sysinfo-label">⚡ {{ trans.realtimeSpeed }}</span>
+          <span class="sysinfo-label"><SysinfoIcon name="speed" />{{ trans.realtimeSpeed }}</span>
           <span class="sysinfo-value sysinfo-small"><span class="measure">↓ {{ formatBytes(server.net_in_speed, 1, '/s') }}</span> / <span class="measure">↑ {{ formatBytes(server.net_out_speed, 1, '/s') }}</span></span>
         </div>
         <div class="sysinfo-item" v-if="server.net_rx_monthly != null || server.net_tx_monthly != null">
-          <span class="sysinfo-label">📊 {{ farmText('本期流量') }}</span>
+          <span class="sysinfo-label"><SysinfoIcon name="monthly" />{{ farmText('本期流量') }}</span>
           <span class="sysinfo-value sysinfo-small"><span class="measure">↓ {{ formatBytes(server.net_rx_monthly) }}</span> / <span class="measure">↑ {{ formatBytes(server.net_tx_monthly) }}</span></span>
         </div>
         <div class="sysinfo-item" v-if="isShown('show_tf') && (server.net_rx_monthly != null || server.net_tx_monthly != null)">
-          <span class="sysinfo-label">📦 {{ farmText('本期配额') }}</span>
+          <span class="sysinfo-label"><SysinfoIcon name="quota" />{{ farmText('本期配额') }}</span>
           <span class="sysinfo-value sysinfo-small">
             {{ formatBytes(trafficUsageBytes) }}
             /
@@ -91,7 +91,7 @@
           </span>
         </div>
         <div class="sysinfo-item">
-          <span class="sysinfo-label">⏰ {{ trans.lastUpdate }}</span>
+          <span class="sysinfo-label"><SysinfoIcon name="updated" />{{ trans.lastUpdate }}</span>
           <span class="sysinfo-value sysinfo-small">{{ lastUpdateText }}</span>
         </div>
       </div>
@@ -99,27 +99,27 @@
         <h2 id="hardware-heading">{{ farmText('硬件与系统') }}</h2>
         <div class="sysinfo-grid">
           <div class="sysinfo-item sysinfo-wide">
-            <span class="sysinfo-label">💻 {{ trans.os }} / {{ trans.architecture }}</span>
+            <span class="sysinfo-label"><SysinfoIcon name="os" />{{ trans.os }} / {{ trans.architecture }}</span>
             <span class="sysinfo-value sysinfo-small">{{ server.os || '—' }} / {{ server.arch || '—' }}</span>
           </div>
           <div class="sysinfo-item" v-if="server.kernel_version">
-            <span class="sysinfo-label">🧩 {{ trans.kernelVersion || 'Kernel' }}</span>
+            <span class="sysinfo-label"><SysinfoIcon name="kernel" />{{ trans.kernelVersion || 'Kernel' }}</span>
             <span class="sysinfo-value sysinfo-small">{{ server.kernel_version }}</span>
           </div>
           <div class="sysinfo-item sysinfo-wide">
-            <span class="sysinfo-label">🔧 {{ trans.cpuInfo }}</span>
+            <span class="sysinfo-label"><SysinfoIcon name="cpu" />{{ trans.cpuInfo }}</span>
             <span class="sysinfo-value sysinfo-small">{{ server.cpu_info || '—' }} x {{ server.cpu_cores || '—' }}</span>
           </div>
           <div class="sysinfo-item" v-if="hasGpuData">
-            <span class="sysinfo-label">🎮 {{ trans.gpuInfo || 'GPU Info' }}</span>
+            <span class="sysinfo-label"><SysinfoIcon name="gpu" />{{ trans.gpuInfo || 'GPU Info' }}</span>
             <span class="sysinfo-value sysinfo-small">{{ gpuInfoText }}</span>
           </div>
           <div class="sysinfo-item">
-            <span class="sysinfo-label">💾 {{ trans.totalDiskRam }}</span>
+            <span class="sysinfo-label"><SysinfoIcon name="storage" />{{ trans.totalDiskRam }}</span>
             <span class="sysinfo-value">{{ formatBytes(server.disk_total, 1024 ** 2) }} / {{ formatBytes(server.ram_total, 1024 ** 2) }}</span>
           </div>
           <div class="sysinfo-item">
-            <span class="sysinfo-label">🕐 {{ trans.bootTime }}</span>
+            <span class="sysinfo-label"><SysinfoIcon name="boot" />{{ trans.bootTime }}</span>
             <span class="sysinfo-value sysinfo-small">{{ formatTimestamp(server.boot_time) }}</span>
           </div>
         </div>
@@ -127,7 +127,25 @@
     </div>
 
     <p v-if="historyMessage" class="history-note" role="status">{{ historyMessage }}</p>
-    <div class="charts-container">
+    <div v-if="hasNetworkTab" class="detail-chart-tabs" role="tablist" :aria-label="farmText('图表分类')">
+      <button
+        type="button"
+        role="tab"
+        class="detail-tab-btn"
+        :class="{ active: activeDetailTab === 'load' }"
+        :aria-selected="activeDetailTab === 'load'"
+        @click="setDetailTab('load')"
+      >{{ farmText('系统负载') }}</button>
+      <button
+        type="button"
+        role="tab"
+        class="detail-tab-btn"
+        :class="{ active: activeDetailTab === 'network' }"
+        :aria-selected="activeDetailTab === 'network'"
+        @click="setDetailTab('network')"
+      >{{ farmText('延迟与丢包') }}</button>
+    </div>
+    <div class="charts-container" v-show="!hasNetworkTab || activeDetailTab === 'load'">
       <div class="chart-card" :class="{ 'full-width': isChartExpanded('cpu') }">
         <div class="chart-card-header">
           <span class="chart-title">
@@ -341,44 +359,77 @@
           <canvas ref="connChartRef"></canvas>
         </div>
       </div>
+    </div>
 
-      <div class="chart-card" :class="{ 'full-width': isChartExpanded('ping') }" v-show="hasPingData">
-        <div class="chart-card-header">
-          <span class="chart-title">
-            <span class="chart-title-icon">▸</span>
-            {{ trans.latencyMonitor }}
-          </span>
-          <div class="chart-header-actions">
-            <div class="ping-indicator">
-              <span v-for="item in visiblePingStats" :key="item.field" :class="item.className">
-                {{ item.label }} <b>{{ item.value !== null ? item.value + 'ms' : 'Timeout' }}</b>
-              </span>
-            </div>
-            <ChartExpandButton :expanded="isChartExpanded('ping')" @toggle="toggleChartExpanded('ping')" />
-          </div>
+    <div class="network-charts-view" v-show="hasNetworkTab && activeDetailTab === 'network'">
+      <div class="probe-filter-panel">
+        <div class="probe-toggle-list">
+          <button
+            v-for="item in probeFilterItems"
+            :key="item.field"
+            type="button"
+            class="probe-toggle-btn"
+            :class="{ inactive: !item.visible }"
+            :aria-pressed="item.visible"
+            :style="{ borderColor: item.visible ? item.color : undefined }"
+            @click="toggleProbeField(item.field)"
+          >
+            <span class="probe-toggle-dot" :style="{ backgroundColor: item.color }" aria-hidden="true"></span>
+            <span class="probe-toggle-name">{{ item.label }}</span>
+            <span class="probe-toggle-latency">{{ item.pingValue !== null ? item.pingValue + ' ms' : trans.timeout }}</span>
+            <span v-if="item.lossValue !== null" class="probe-toggle-loss">{{ item.lossValue }}%</span>
+          </button>
         </div>
-        <div class="chart-body">
-          <canvas ref="pingChartRef"></canvas>
+        <div class="probe-filter-actions">
+          <button type="button" class="probe-action-btn" @click="toggleAllProbes">
+            {{ hiddenProbeCount === 0 ? farmText('隐藏全部') : farmText('显示全部') }}
+          </button>
         </div>
       </div>
 
-      <div class="chart-card" :class="{ 'full-width': isChartExpanded('loss') }" v-show="hasLossData">
-        <div class="chart-card-header">
-          <span class="chart-title">
-            <span class="chart-title-icon">▸</span>
-            {{ trans.packetLoss || 'Packet Loss' }}
-          </span>
-          <div class="chart-header-actions">
-            <div class="ping-indicator">
-              <span v-for="item in visibleLossStats" :key="item.field" :class="item.className">
-                {{ item.label }} <b>{{ item.value }}%</b>
-              </span>
+      <div class="charts-container network-charts-grid">
+        <div class="chart-card full-width" v-show="hasPingData">
+          <div class="chart-card-header">
+            <span class="chart-title">
+              <span class="chart-title-icon">▸</span>
+              {{ trans.latencyMonitor }}
+            </span>
+            <div class="chart-header-actions">
+              <div class="ping-indicator">
+                <span v-for="item in visiblePingStats" :key="item.field" :class="item.className">
+                  {{ item.label }} <b>{{ item.value !== null ? item.value + 'ms' : 'Timeout' }}</b>
+                </span>
+              </div>
             </div>
-            <ChartExpandButton :expanded="isChartExpanded('loss')" @toggle="toggleChartExpanded('loss')" />
+          </div>
+          <div class="chart-body">
+            <canvas ref="pingChartRef" v-show="!allProbesHidden"></canvas>
+            <div v-show="allProbesHidden" class="probe-empty-state">
+              {{ farmText('当前已隐藏全部线路，点击上方线路可恢复显示') }}
+            </div>
           </div>
         </div>
-        <div class="chart-body">
-          <canvas ref="lossChartRef"></canvas>
+
+        <div class="chart-card full-width" v-show="hasLossData">
+          <div class="chart-card-header">
+            <span class="chart-title">
+              <span class="chart-title-icon">▸</span>
+              {{ trans.packetLoss || 'Packet Loss' }}
+            </span>
+            <div class="chart-header-actions">
+              <div class="ping-indicator">
+                <span v-for="item in visibleLossStats" :key="item.field" :class="item.className">
+                  {{ item.label }} <b>{{ item.value }}%</b>
+                </span>
+              </div>
+            </div>
+          </div>
+          <div class="chart-body">
+            <canvas ref="lossChartRef" v-show="!allProbesHidden"></canvas>
+            <div v-show="allProbesHidden" class="probe-empty-state">
+              {{ farmText('当前已隐藏全部线路，点击上方线路可恢复显示') }}
+            </div>
+          </div>
         </div>
       </div>
     </div>
@@ -389,7 +440,7 @@
     <div id="loginRequiredModal" class="modal-overlay" :class="{ active: showLoginModal }">
       <div class="modal-dialog">
         <div class="modal-header">
-          <div class="modal-title">$ sudo login</div>
+          <div class="modal-title">{{ trans.login }}</div>
           <button class="modal-close" @click="showLoginModal = false">✕</button>
         </div>
         <div class="modal-body-content">
@@ -408,11 +459,32 @@
       @close="closeLiveConnection"
       @continue="continueLiveConnection"
     />
+
+    <Teleport to="body">
+      <div
+        ref="tooltipElRef"
+        class="farm-chart-tooltip"
+        :class="{ visible: chartTooltip.show, animated: chartTooltip.animated }"
+        :style="{ transform: `translate3d(${chartTooltip.left}px, ${chartTooltip.top}px, 0)` }"
+        aria-hidden="true"
+      >
+        <div class="farm-chart-tooltip-time">{{ chartTooltip.time }}</div>
+        <div
+          v-for="(row, idx) in chartTooltip.rows"
+          :key="idx + '-' + row.label"
+          class="farm-chart-tooltip-row"
+        >
+          <span class="farm-chart-tooltip-dot" :style="{ backgroundColor: row.color }"></span>
+          <span class="farm-chart-tooltip-label">{{ row.label }}</span>
+          <strong class="farm-chart-tooltip-value">{{ row.value }}</strong>
+        </div>
+      </div>
+    </Teleport>
   </div>
 </template>
 
 <script setup>
-import { ref, computed, inject, onMounted, onUnmounted, watch, nextTick, h } from 'vue'
+import { Teleport, ref, computed, inject, onMounted, onUnmounted, watch, nextTick, h } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import Footer from '@cfsm/components/Footer.vue'
 import LiveConnectionTimeoutModal from '@cfsm/components/LiveConnectionTimeoutModal.vue'
@@ -470,6 +542,37 @@ const loading = ref(true)
 
 const trans = useTranslation()
 
+const SYSINFO_ICON_PATHS = {
+  uptime: 'M6 2h12v2H6V2ZM4 4h2v2H4V4Zm14 0h2v2h-2V4ZM2 6h2v12H2V6Zm18 0h2v12h-2V6ZM4 18h2v2H4v-2Zm14 0h2v2h-2v-2ZM6 20h12v2H6v-2Zm5-14h2v7h-2V6Zm0 5h6v2h-6v-2Z',
+  expire: 'M6 2h2v2H6V2Zm10 0h2v2h-2V2ZM2 4h20v2H2V4Zm0 2h2v14H2V6Zm18 0h2v14h-2V6ZM4 8h16v2H4V8ZM2 20h20v2H2v-2Zm4-8h4v2H6v-2Zm8 0h4v2h-4v-2Zm-8 4h4v2H6v-2Z',
+  load: 'M10 4h4v14h-4V4Zm6 6h4v8h-4v-8ZM4 12h4v6H4v-6ZM2 18h20v2H2v-2Z',
+  traffic: 'M6 2h12v2H6V2ZM4 4h2v2H4V4Zm14 0h2v2h-2V4ZM2 6h2v12H2V6Zm18 0h2v12h-2V6ZM4 18h2v2H4v-2Zm14 0h2v2h-2v-2ZM6 20h12v2H6v-2ZM8 4h2v16H8V4Zm6 0h2v16h-2V4ZM4 8h16v2H4V8Zm0 6h16v2H4v-2Z',
+  speed: 'M12 2h4v2h-4V2Zm-2 2h4v2h-4V4ZM8 6h4v2H8V6ZM6 8h4v2H6V8Zm-2 2h14v2H4v-2Zm2 2h14v2H6v-2Zm8 2h4v2h-4v-2Zm-2 2h4v2h-4v-2Zm-2 2h4v2h-4v-2ZM8 20h4v2H8v-2Z',
+  monthly: 'M6 2h2v18H6V2ZM4 4h2v2H4V4Zm4 0h2v2H8V4ZM2 6h2v2H2V6Zm8 0h2v2h-2V6Zm6-2h2v18h-2V4Zm-4 12h2v2h-2v-2Zm8 0h2v2h-2v-2Zm-6 2h2v2h-2v-2Zm4 0h2v2h-2v-2Z',
+  quota: 'M2 4h20v2H2V4Zm0 2h2v2H2V6Zm18 0h2v2h-2V6ZM2 8h20v2H2V8Zm2 2h2v8H4v-8Zm14 0h2v8h-2v-8ZM4 18h16v2H4v-2Zm6-8h4v4h-4v-4Z',
+  updated: 'M16 2h2v2h-2V2ZM4 4h16v2H4V4Zm0 2h2v6H4V6Zm12 0h2v2h-2V6Zm2 6h2v6h-2v-6ZM6 16h2v2H6v-2Zm-2 2h16v2H4v-2Zm2 2h2v2H6v-2Z',
+  os: 'M2 4h20v2H2V4Zm0 2h2v8H2V6Zm18 0h2v8h-2V6ZM2 14h20v2H2v-2Zm8 2h4v2h-4v-2Zm-4 2h12v2H6v-2Z',
+  kernel: 'M8 2h8v2H8V2ZM4 4h4v2H4V4Zm12 0h4v2h-4V4ZM2 6h2v2H2V6Zm18 0h2v2h-2V6ZM4 8h4v2H4V8Zm12 0h4v2h-4V8Zm-8 2h8v2H8v-2Zm-6 4h4v2H2v-2Zm16 0h4v2h-4v-2ZM6 16h12v2H6v-2Zm-4 2h4v2H2v-2Zm16 0h4v2h-4v-2ZM6 20h12v2H6v-2Z',
+  cpu: 'M6 2h2v2H6V2Zm10 0h2v2h-2V2ZM4 4h16v2H4V4ZM2 6h2v2H2V6Zm18 0h2v2h-2V6ZM4 6h2v12H4V6Zm14 0h2v12h-2V6Zm-8 4h4v4h-4v-4Zm-8 6h2v2H2v-2Zm18 0h2v2h-2v-2ZM4 18h16v2H4v-2Zm2 2h2v2H6v-2Zm10 0h2v2h-2v-2Z',
+  gpu: 'M2 6h20v2H2V6Zm0 2h2v8H2V8Zm18 0h2v8h-2V8ZM2 16h20v2H2v-2Zm4-6h4v4H6v-4Zm8 0h4v4h-4v-4Zm-8 8h6v2H6v-2Zm8 0h4v2h-4v-2Z',
+  storage: 'M4 4h16v2H4V4ZM2 6h2v12H2V6Zm18 0h2v12h-2V6ZM4 12h16v2H4v-2Zm2 4h2v2H6v-2Zm4 0h2v2h-2v-2Zm6 0h2v2h-2v-2ZM2 18h20v2H2v-2Z',
+  boot: 'M11 2h2v10h-2V2ZM6 4h2v2H6V4Zm10 0h2v2h-2V4ZM4 6h2v2H4V6Zm14 0h2v2h-2V6ZM2 8h2v8H2V8Zm18 0h2v8h-2V8ZM4 16h2v2H4v-2Zm14 0h2v2h-2v-2ZM6 18h2v2H6v-2Zm10 0h2v2h-2v-2ZM8 20h8v2H8v-2Z'
+}
+
+const SysinfoIcon = {
+  props: { name: { type: String, required: true } },
+  setup(props) {
+    return () => h('svg', {
+      class: 'sysinfo-icon',
+      viewBox: '0 0 24 24',
+      width: '16',
+      height: '16',
+      fill: 'currentColor',
+      'aria-hidden': 'true'
+    }, [h('path', { d: SYSINFO_ICON_PATHS[props.name] || '' })])
+  }
+}
+
 const ChartExpandButton = {
   props: {
     expanded: { type: Boolean, default: false }
@@ -512,14 +615,14 @@ const ChartExpandButton = {
 }
 
 const PING_FIELD_DEFS = [
-  { field: 'ping_ct', lossField: 'loss_ct', className: 'ping-ct', datasetIndex: 0 },
-  { field: 'ping_cu', lossField: 'loss_cu', className: 'ping-cu', datasetIndex: 1 },
-  { field: 'ping_cm', lossField: 'loss_cm', className: 'ping-cm', datasetIndex: 2 },
-  { field: 'ping_bd', lossField: 'loss_bd', className: 'ping-bd', datasetIndex: 3 },
-  { field: 'ping_node_1', lossField: 'loss_node_1', className: 'ping-node-1', datasetIndex: 4 },
-  { field: 'ping_node_2', lossField: 'loss_node_2', className: 'ping-node-2', datasetIndex: 5 },
-  { field: 'ping_node_3', lossField: 'loss_node_3', className: 'ping-node-3', datasetIndex: 6 },
-  { field: 'ping_node_4', lossField: 'loss_node_4', className: 'ping-node-4', datasetIndex: 7 }
+  { field: 'ping_ct', lossField: 'loss_ct', className: 'ping-ct', datasetIndex: 0, color: '#00d4aa' },
+  { field: 'ping_cu', lossField: 'loss_cu', className: 'ping-cu', datasetIndex: 1, color: '#ffb870' },
+  { field: 'ping_cm', lossField: 'loss_cm', className: 'ping-cm', datasetIndex: 2, color: '#4da6ff' },
+  { field: 'ping_bd', lossField: 'loss_bd', className: 'ping-bd', datasetIndex: 3, color: '#b392f0' },
+  { field: 'ping_node_1', lossField: 'loss_node_1', className: 'ping-node-1', datasetIndex: 4, color: '#ff7b72' },
+  { field: 'ping_node_2', lossField: 'loss_node_2', className: 'ping-node-2', datasetIndex: 5, color: '#79c0ff' },
+  { field: 'ping_node_3', lossField: 'loss_node_3', className: 'ping-node-3', datasetIndex: 6, color: '#7ee787' },
+  { field: 'ping_node_4', lossField: 'loss_node_4', className: 'ping-node-4', datasetIndex: 7, color: '#ffa657' }
 ]
 const pingLabel = (key) => String(appConfig?.[key.startsWith('node_') ? `${key}_name` : `custom_${key}_name`] || (key === 'bd' ? 'BGP' : trans.value[`custom${key.toUpperCase().charAt(0)}${key.slice(1)}`]) || key.toUpperCase())
 
@@ -711,7 +814,15 @@ const hasDiskIoData = ref(false)
 
 const charts = {}
 const chartsReady = ref(false)
+const isNightTheme = ref(typeof document !== 'undefined' && document.body.classList.contains('night'))
+const tooltipElRef = ref(null)
+const chartTooltip = ref({ show: false, animated: false, left: 0, top: 0, time: '', rows: [] })
+const pointerPositions = new WeakMap()
+let pointerCleanups = []
+let tooltipRevealRaf = 0
 const expandedCharts = ref({})
+const activeDetailTab = ref(route.query.tab === 'network' ? 'network' : 'load')
+const hiddenProbeFields = ref({})
 const lossHistoryFields = ref({})
 const avgPingCt = ref(null)
 const avgPingCu = ref(null)
@@ -792,12 +903,24 @@ const avgLossRefs = {
   loss_node_4: avgLossNode4
 }
 
+// The built-in series colors are designed for a dark canvas. Keep their hues on the paper canvas.
+const seriesColor = color => document.body.classList.contains('night') ? color :
+  '#' + color.slice(1).match(/../g).map(channel => Math.round(parseInt(channel, 16) * 0.54).toString(16).padStart(2, '0')).join('')
+const probeColor = color => {
+  void isNightTheme.value
+  return seriesColor(color)
+}
+const isLossValid = (value) => !isDisabledProbeMetric(value) && value !== null && value !== undefined && value !== '' && !Number.isNaN(parseFloat(value))
+const formatLoss = (value) => isLossValid(value) ? `${Math.max(0, Math.min(100, parseFloat(value))).toFixed(0)}%` : ''
+const formatPing = (value) => (value === null || value === undefined || value === '' || value === 'null') ? 'Timeout' : `${value}ms`
+
+const isProbeVisible = (field) => !hiddenProbeFields.value[field]
 const visiblePingFields = computed(() => PING_FIELD_DEFS.filter(item => {
   const value = server.value[item.field]
   return value !== undefined && !isDisabledProbeMetric(value)
 }))
 const hasPingData = computed(() => visiblePingFields.value.length > 0)
-const visiblePingStats = computed(() => visiblePingFields.value.map(item => ({
+const visiblePingStats = computed(() => visiblePingFields.value.filter(item => isProbeVisible(item.field)).map(item => ({
   ...item,
   label: pingLabel(item.field.replace('ping_', '')),
   value: avgPingRefs[item.field].value
@@ -807,12 +930,69 @@ const visibleLossFields = computed(() => PING_FIELD_DEFS.filter(item => (
   !isDisabledProbeMetric(server.value[item.field]) &&
   (lossHistoryFields.value[item.lossField] || isLossValid(server.value[item.lossField]))
 )))
-const visibleLossStats = computed(() => visibleLossFields.value.map(item => ({
+const hasLossData = computed(() => visibleLossFields.value.length > 0)
+const visibleLossStats = computed(() => visibleLossFields.value.filter(item => isProbeVisible(item.field)).map(item => ({
   ...item,
   field: item.lossField,
   label: pingLabel(item.field.replace('ping_', '')),
   value: avgLossRefs[item.lossField].value
 })).filter(item => item.value !== null))
+const hasNetworkTab = computed(() => hasPingData.value || hasLossData.value)
+const probeFilterItems = computed(() => visiblePingFields.value.map(item => ({
+  field: item.field,
+  lossField: item.lossField,
+  label: pingLabel(item.field.replace('ping_', '')),
+  color: probeColor(item.color),
+  pingValue: avgPingRefs[item.field].value,
+  lossValue: avgLossRefs[item.lossField].value,
+  visible: isProbeVisible(item.field)
+})))
+const hiddenProbeCount = computed(() => probeFilterItems.value.filter(item => !item.visible).length)
+const allProbesHidden = computed(() => probeFilterItems.value.length > 0 && hiddenProbeCount.value === probeFilterItems.value.length)
+
+watch(hasNetworkTab, (available) => {
+  if (!available && activeDetailTab.value === 'network') {
+    activeDetailTab.value = 'load'
+  }
+})
+
+const setDetailTab = (tab) => {
+  if (activeDetailTab.value === tab) return
+  hideChartTooltip()
+  activeDetailTab.value = tab
+  nextTick(() => {
+    requestAnimationFrame(() => {
+      const keys = tab === 'network'
+        ? ['ping', 'loss']
+        : Object.keys(charts).filter(k => k !== 'ping' && k !== 'loss')
+      for (const key of keys) {
+        const chart = charts[key]
+        if (!chart) continue
+        if (typeof chart.resize === 'function') chart.resize()
+        chart.update('none')
+      }
+    })
+  })
+}
+
+const toggleProbeField = (field) => {
+  hideChartTooltip()
+  hiddenProbeFields.value = {
+    ...hiddenProbeFields.value,
+    [field]: !hiddenProbeFields.value[field]
+  }
+  syncProbeChartVisibility()
+}
+
+const toggleAllProbes = () => {
+  hideChartTooltip()
+  if (hiddenProbeCount.value === 0) {
+    hiddenProbeFields.value = Object.fromEntries(visiblePingFields.value.map(item => [item.field, true]))
+  } else {
+    hiddenProbeFields.value = {}
+  }
+  syncProbeChartVisibility()
+}
 
 const trafficUsageBytes = computed(() => {
   const {net_rx_monthly:rx, net_tx_monthly:tx, traffic_calc_type:mode} = server.value
@@ -820,7 +1000,47 @@ const trafficUsageBytes = computed(() => {
   return getTrafficUsageBytes(server.value)
 })
 
+const hideChartTooltip = () => {
+  if (tooltipRevealRaf) {
+    cancelAnimationFrame(tooltipRevealRaf)
+    tooltipRevealRaf = 0
+  }
+  if (chartTooltip.value.show || chartTooltip.value.animated) {
+    chartTooltip.value.show = false
+    chartTooltip.value.animated = false
+  }
+}
+
+const bindCanvasPointer = (canvas) => {
+  const onPointerMove = (event) => {
+    pointerPositions.set(canvas, { clientX: event.clientX, clientY: event.clientY })
+  }
+  const onTouch = (event) => {
+    const touch = event.touches?.[0]
+    if (touch) pointerPositions.set(canvas, { clientX: touch.clientX, clientY: touch.clientY })
+  }
+  const onLeave = () => {
+    pointerPositions.delete(canvas)
+    hideChartTooltip()
+  }
+  canvas.addEventListener('pointermove', onPointerMove, { passive: true })
+  canvas.addEventListener('touchstart', onTouch, { passive: true })
+  canvas.addEventListener('touchmove', onTouch, { passive: true })
+  canvas.addEventListener('pointerleave', onLeave)
+  canvas.addEventListener('mouseleave', onLeave)
+  pointerCleanups.push(() => {
+    canvas.removeEventListener('pointermove', onPointerMove)
+    canvas.removeEventListener('touchstart', onTouch)
+    canvas.removeEventListener('touchmove', onTouch)
+    canvas.removeEventListener('pointerleave', onLeave)
+    canvas.removeEventListener('mouseleave', onLeave)
+  })
+}
+
 const safeDestroyCharts = () => {
+  hideChartTooltip()
+  for (const cleanup of pointerCleanups) cleanup()
+  pointerCleanups = []
   try {
     for (const key of Object.keys(charts)) {
       if (charts[key]) { charts[key].destroy(); charts[key] = null }
@@ -832,11 +1052,6 @@ const parseLoadAvg = value => {
   const parts = Array.isArray(value) ? value : String(value ?? '').trim().split(/[ ,]+/)
   return [0, 1, 2].map(index => reading(parts[index]))
 }
-
-const isLossValid = (value) => !isDisabledProbeMetric(value) && value !== null && value !== undefined && value !== '' && !Number.isNaN(parseFloat(value))
-const formatLoss = (value) => isLossValid(value) ? `${Math.max(0, Math.min(100, parseFloat(value))).toFixed(0)}%` : ''
-const hasLossData = computed(() => visibleLossFields.value.length > 0)
-const formatPing = (value) => (value === null || value === undefined || value === '' || value === 'null') ? 'Timeout' : `${value}ms`
 
 const parseBootTimeToMs = (bootTime) => {
   if (!bootTime) return null
@@ -931,15 +1146,19 @@ const syncChartLabels = (chart) => {
   chart.data.labels = labels
 }
 
-// The built-in series colors are designed for a dark canvas. Keep their hues on the paper canvas.
-const seriesColor = color => document.body.classList.contains('night') ? color :
-  '#' + color.slice(1).match(/../g).map(channel => Math.round(parseInt(channel, 16) * 0.54).toString(16).padStart(2, '0')).join('')
-const ds = (label, color, opts = {}) => ({
-  label, data: [], farmColor:color, borderColor:seriesColor(color),
-  backgroundColor: opts.fill ? hexToRgba(seriesColor(color), 0.05) : 'transparent',
-  fill: !!opts.fill, tension: opts.tension ?? 0.4, borderWidth: 1.5,
-  pointRadius: 0, hoverRadius: 5, spanGaps: false, ...opts
-})
+const ds = (label, color, opts = {}) => {
+  const resolved = seriesColor(color)
+  return {
+    label, data: [], farmColor: color, borderColor: resolved,
+    backgroundColor: opts.fill ? hexToRgba(resolved, 0.05) : 'transparent',
+    pointBackgroundColor: resolved,
+    pointBorderColor: resolved,
+    pointHoverBackgroundColor: resolved,
+    pointHoverBorderColor: resolved,
+    fill: !!opts.fill, tension: opts.tension ?? 0.4, borderWidth: 1.5,
+    pointRadius: 0, hoverRadius: 4.5, spanGaps: false, ...opts
+  }
+}
 
 const GPU_COLORS = ['#ff7b72', '#79c0ff', '#d2a8ff', '#7ee787', '#ffa657', '#ff7b72', '#56d4dd', '#e3b341']
 
@@ -997,8 +1216,8 @@ const CHART_DEFS = [
   { key: 'proc', ref: () => procChartRef.value, datasets: [ds('Processes', '#f778ba', { fill: true })] },
   { key: 'net', ref: () => netChartRef.value, datasets: [ds('Download', '#00d4aa', { fill: true }), ds('Upload', '#4da6ff', { fill: true })], legend: true, formatValue: (v) => formatBytes(v) + '/s', tickFormat: (v) => formatBytes(v) },
   { key: 'conn', ref: () => connChartRef.value, datasets: [ds('TCP', '#b392f0'), ds('UDP', '#f778ba')], legend: true },
-  { key: 'ping', ref: () => pingChartRef.value, datasets: ['ct', 'cu', 'cm', 'bd', 'node_1', 'node_2', 'node_3', 'node_4'].map((key, i) => ds(pingLabel(key), ['#00d4aa', '#ffb870', '#4da6ff', '#b392f0', '#ff7b72', '#79c0ff', '#7ee787', '#ffa657'][i], { tension: 0.3 })), unit: ' ms', legend: true },
-  { key: 'loss', ref: () => lossChartRef.value, datasets: ['ct', 'cu', 'cm', 'bd', 'node_1', 'node_2', 'node_3', 'node_4'].map((key, i) => ds(pingLabel(key), ['#00d4aa', '#ffb870', '#4da6ff', '#b392f0', '#ff7b72', '#79c0ff', '#7ee787', '#ffa657'][i], { tension: 0.3 })), unit: '%', legend: true },
+  { key: 'ping', ref: () => pingChartRef.value, datasets: PING_FIELD_DEFS.map(item => ds(pingLabel(item.field.replace('ping_', '')), item.color, { tension: 0.3 })), unit: ' ms', legend: false },
+  { key: 'loss', ref: () => lossChartRef.value, datasets: PING_FIELD_DEFS.map(item => ds(pingLabel(item.field.replace('ping_', '')), item.color, { tension: 0.3 })), unit: '%', legend: false },
   { key: 'load', ref: () => loadChartRef.value, datasets: [ds(trans.value.load1m || '1 Min', '#00d4aa', { tension: 0.3 }), ds(trans.value.load5m || '5 Min', '#ffb870', { tension: 0.3 }), ds(trans.value.load15m || '15 Min', '#4da6ff', { tension: 0.3 })], legend: true }
 ]
 
@@ -1017,12 +1236,10 @@ const syncProbeChartVisibility = () => {
       const noReport = value === undefined
       dataset.disabledProbe = disabled
       dataset.noDataProbe = noReport
-      // Only force hide if disabled by config; otherwise preserve user's legend toggle
-      if (disabled || noReport) {
-        dataset.hidden = true
-        if (typeof chart.setDatasetVisibility === 'function') {
-          chart.setDatasetVisibility(item.datasetIndex, false)
-        }
+      const hidden = disabled || noReport || !!hiddenProbeFields.value[item.field]
+      dataset.hidden = hidden
+      if (typeof chart.setDatasetVisibility === 'function') {
+        chart.setDatasetVisibility(item.datasetIndex, !hidden)
       }
     }
     chart.update('none')
@@ -1073,25 +1290,192 @@ const getChartThemeColors = () => ({
   tooltipBorder: getCssVar('--border-color', '#1e2a3a')
 })
 
+const crosshairPlugin = {
+  id: 'farmCrosshair',
+  afterDatasetsDraw(chart) {
+    const tooltip = chart.tooltip
+    if (!tooltip || tooltip.opacity === 0 || tooltip.caretX == null) return
+    const { ctx, chartArea } = chart
+    if (!chartArea) return
+    const x = Math.round(tooltip.caretX) + 0.5
+    if (x < chartArea.left || x > chartArea.right) return
+    ctx.save()
+    ctx.beginPath()
+    ctx.setLineDash([3, 3])
+    ctx.lineWidth = 1
+    ctx.strokeStyle = document.body.classList.contains('night')
+      ? 'rgba(246, 238, 223, 0.28)'
+      : 'rgba(62, 48, 38, 0.26)'
+    ctx.moveTo(x, chartArea.top)
+    ctx.lineTo(x, chartArea.bottom)
+    ctx.stroke()
+    ctx.restore()
+  }
+}
+
+const formatTooltipTimestamp = (item) => {
+  if (!item) return ''
+  const label = item.raw?.x ?? item.chart?.data?.labels?.[item.dataIndex]
+  if (label == null) return ''
+  const date = new Date(Number(label))
+  if (Number.isNaN(date.getTime())) return String(label)
+  return date.toLocaleString(undefined, {
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hour12: false
+  })
+}
+
+const formatTooltipSeriesValue = (context, chartKey, unit, formatCallback) => {
+  const value = context.parsed?.y
+  const datasetFormatter = context.dataset?.formatValue
+  if (value === null || value === undefined) return trans.value.timeout
+  if (typeof datasetFormatter === 'function') return datasetFormatter(value)
+  if (formatCallback) return formatCallback(value)
+  if (chartKey === 'ping' && typeof value === 'number') {
+    return (Number.isInteger(value) ? String(value) : value.toFixed(1)) + unit
+  }
+  return (typeof value === 'number' ? value.toFixed(2) : value) + unit
+}
+
+const computeTooltipPosition = ({ anchorX, anchorY, canvasRect, chartArea, width, height }) => {
+  const margin = 10
+  const offsetX = 18
+  const offsetY = 16
+  const vw = window.innerWidth
+  const vh = window.innerHeight
+  const maxLeft = Math.max(margin, vw - width - margin)
+  const maxTop = Math.max(margin, vh - height - margin)
+  const rightLimit = Math.min(vw - margin, canvasRect.right + 16)
+  const leftLimit = Math.max(margin, canvasRect.left - 16)
+
+  let left = anchorX + width + offsetX <= rightLimit
+    ? anchorX + offsetX
+    : anchorX - width - offsetX
+  if (left < leftLimit && anchorX + width + offsetX <= vw - margin) {
+    left = anchorX + offsetX
+  }
+  left = Math.min(Math.max(left, margin), maxLeft)
+
+  let top = anchorY - height - offsetY
+  if (top < margin) {
+    top = anchorY + offsetY
+  }
+  const xAxisTop = canvasRect.top + (chartArea?.bottom ?? canvasRect.height)
+  if (top + height > xAxisTop - 2 && anchorY - height - offsetY >= margin) {
+    top = anchorY - height - offsetY
+  }
+  top = Math.min(Math.max(top, margin), maxTop)
+  return { left: Math.round(left), top: Math.round(top) }
+}
+
+const updateExternalTooltip = (context, { chartKey, unit, formatCallback }) => {
+  const { chart, tooltip: tooltipModel } = context
+  if (!tooltipModel || tooltipModel.opacity === 0 || !tooltipModel.dataPoints?.length) {
+    hideChartTooltip()
+    return
+  }
+
+  const visiblePoints = tooltipModel.dataPoints.filter(dp =>
+    chart.isDatasetVisible(dp.datasetIndex) &&
+    !dp.dataset?.disabledProbe &&
+    !dp.dataset?.noDataProbe
+  )
+  if (!visiblePoints.length) {
+    hideChartTooltip()
+    return
+  }
+
+  const mappedRows = visiblePoints.map(dp => {
+    const rawVal = dp.parsed?.y
+    const numericVal = typeof rawVal === 'number' && Number.isFinite(rawVal) ? rawVal : null
+    return {
+      label: dp.dataset?.label || '',
+      value: formatTooltipSeriesValue(dp, chartKey, unit, formatCallback),
+      color: dp.dataset?.borderColor || '#00d4aa',
+      numericVal
+    }
+  })
+  if (chartKey === 'ping') {
+    mappedRows.sort((a, b) => {
+      if (a.numericVal === null && b.numericVal === null) return 0
+      if (a.numericVal === null) return 1
+      if (b.numericVal === null) return -1
+      return b.numericVal - a.numericVal
+    })
+  }
+  const rows = mappedRows.map(({ label, value, color }) => ({ label, value, color }))
+  const time = formatTooltipTimestamp(visiblePoints[0])
+
+  const canvasRect = chart.canvas.getBoundingClientRect()
+  const pointer = pointerPositions.get(chart.canvas)
+  const anchorX = canvasRect.left + (tooltipModel.caretX ?? 0)
+  const anchorY = pointer?.clientY ?? (canvasRect.top + (tooltipModel.caretY ?? canvasRect.height * 0.5))
+
+  const wasVisible = chartTooltip.value.show
+  const prevRowCount = chartTooltip.value.rows.length
+  const el = tooltipElRef.value
+  const estimatedWidth = el?.offsetWidth || 188
+  const estimatedHeight = el?.offsetHeight || (34 + rows.length * 22)
+  const pos = computeTooltipPosition({
+    anchorX,
+    anchorY,
+    canvasRect,
+    chartArea: chart.chartArea,
+    width: estimatedWidth,
+    height: estimatedHeight
+  })
+
+  if (!wasVisible) {
+    if (tooltipRevealRaf) cancelAnimationFrame(tooltipRevealRaf)
+    chartTooltip.value = { show: true, animated: false, left: pos.left, top: pos.top, time, rows }
+    tooltipRevealRaf = requestAnimationFrame(() => {
+      tooltipRevealRaf = 0
+      if (chartTooltip.value.show) {
+        chartTooltip.value.animated = true
+      }
+    })
+  } else {
+    chartTooltip.value.time = time
+    chartTooltip.value.rows = rows
+    chartTooltip.value.left = pos.left
+    chartTooltip.value.top = pos.top
+  }
+
+  if (!wasVisible || prevRowCount !== rows.length) {
+    nextTick(() => {
+      if (!chartTooltip.value.show || !tooltipElRef.value) return
+      const measuredW = tooltipElRef.value.offsetWidth || estimatedWidth
+      const measuredH = tooltipElRef.value.offsetHeight || estimatedHeight
+      const refined = computeTooltipPosition({
+        anchorX,
+        anchorY,
+        canvasRect,
+        chartArea: chart.chartArea,
+        width: measuredW,
+        height: measuredH
+      })
+      chartTooltip.value.left = refined.left
+      chartTooltip.value.top = refined.top
+    })
+  }
+}
+
 const initCharts = () => {
   safeDestroyCharts()
+  isNightTheme.value = document.body.classList.contains('night')
 
   const chartTheme = getChartThemeColors()
 
   Chart.defaults.font.family = getComputedStyle(document.body).fontFamily
   Chart.defaults.font.size = 11
   Chart.defaults.color = chartTheme.axis
-  Chart.defaults.plugins.tooltip.backgroundColor = chartTheme.tooltipBg
-  Chart.defaults.plugins.tooltip.titleColor = chartTheme.tooltipTitle
-  Chart.defaults.plugins.tooltip.bodyColor = chartTheme.tooltipBody
-  Chart.defaults.plugins.tooltip.borderColor = chartTheme.tooltipBorder
-  Chart.defaults.plugins.tooltip.borderWidth = 1
-  Chart.defaults.plugins.tooltip.titleFont = { size: 12, weight: 'bold', family: Chart.defaults.font.family }
-  Chart.defaults.plugins.tooltip.bodyFont = { size: 11, family: Chart.defaults.font.family }
-  Chart.defaults.plugins.tooltip.padding = 12
-  Chart.defaults.plugins.tooltip.cornerRadius = 2
 
-  const createChartOptions = (unit = '', showLegend = false, formatCallback = null, tickFormat = null, extraScales = null) => {
+  const createChartOptions = (chartKey, unit = '', showLegend = false, formatCallback = null, tickFormat = null, extraScales = null) => {
     const resolvedExtraScales = typeof extraScales === 'function'
       ? extraScales(chartTheme)
       : (extraScales || {})
@@ -1106,7 +1490,9 @@ const initCharts = () => {
           display: showLegend,
           position: 'top',
           labels: {
-            boxWidth: 10,
+            boxWidth: 6,
+            boxHeight: 5,
+            pointStyleWidth: 8,
             padding: 12,
             font: { size: 11 },
             usePointStyle: true,
@@ -1118,41 +1504,8 @@ const initCharts = () => {
           }
         },
         tooltip: {
-          callbacks: {
-            title: function(items) {
-              if (items.length > 0 && items[0].raw) {
-                const label = items[0].raw.x ?? items[0].chart?.data?.labels?.[items[0].dataIndex]
-                const date = new Date(Number(label))
-                return '> ' + date.toLocaleString(undefined, {
-                  year: 'numeric',
-                  month: '2-digit',
-                  day: '2-digit',
-                  hour: '2-digit',
-                  minute: '2-digit',
-                  second: '2-digit',
-                  hour12: false
-                })
-              }
-              return ''
-            },
-            label: function(context) {
-              let label = context.dataset.label || ''
-              if (label) label += ': '
-              const value = context.parsed.y
-              const datasetFormatter = context.dataset.formatValue
-              if (value === null || value === undefined) {
-                label += trans.value.timeout
-              } else if (typeof datasetFormatter === 'function') {
-                label += datasetFormatter(value)
-              } else if (formatCallback) {
-                label += formatCallback(value)
-              } else {
-                label += typeof value === 'number' ? value.toFixed(2) : value
-                label += unit
-              }
-              return '$ ' + label
-            }
-          }
+          enabled: false,
+          external: (context) => updateExternalTooltip(context, { chartKey, unit, formatCallback })
         }
       },
       scales: {
@@ -1190,7 +1543,7 @@ const initCharts = () => {
         ...resolvedExtraScales
       },
       elements: {
-        point: { radius: 0, hoverRadius: 5, hitRadius: 10, borderWidth: 0, hoverBorderWidth: 2, hoverBorderColor: '#fff' },
+        point: { radius: 0, hoverRadius: 4.5, hitRadius: 10, borderWidth: 0, hoverBorderWidth: 0 },
         line: { tension: 0.4, borderWidth: 1.5, fill: false, spanGaps: false }
       }
     }
@@ -1199,10 +1552,12 @@ const initCharts = () => {
   for (const def of CHART_DEFS) {
     const ref = def.ref()
     if (!ref) continue
+    bindCanvasPointer(ref)
     charts[def.key] = new Chart(ref.getContext('2d'), {
       type: 'line',
       data: { labels: [], datasets: def.datasets.map(d => ({ ...d })) },
-      options: createChartOptions(def.unit || '', def.legend, def.formatValue, def.tickFormat, def.extraScales)
+      options: createChartOptions(def.key, def.unit || '', def.legend, def.formatValue, def.tickFormat, def.extraScales),
+      plugins: [crosshairPlugin]
     })
   }
 
@@ -1211,13 +1566,10 @@ const initCharts = () => {
 }
 
 const updateChartsTheme = () => {
+  isNightTheme.value = document.body.classList.contains('night')
   const chartTheme = getChartThemeColors()
 
   Chart.defaults.color = chartTheme.axis
-  Chart.defaults.plugins.tooltip.backgroundColor = chartTheme.tooltipBg
-  Chart.defaults.plugins.tooltip.titleColor = chartTheme.tooltipTitle
-  Chart.defaults.plugins.tooltip.bodyColor = chartTheme.tooltipBody
-  Chart.defaults.plugins.tooltip.borderColor = chartTheme.tooltipBorder
 
   Object.values(charts).forEach(chart => {
     if (!chart) return
@@ -1226,8 +1578,13 @@ const updateChartsTheme = () => {
       chart.options.plugins.legend.labels.color = chartTheme.axis
     }
     for (const dataset of chart.data.datasets) {
-      dataset.borderColor = seriesColor(dataset.farmColor)
-      if (dataset.fill) dataset.backgroundColor = hexToRgba(dataset.borderColor, 0.05)
+      const resolved = seriesColor(dataset.farmColor)
+      dataset.borderColor = resolved
+      dataset.pointBackgroundColor = resolved
+      dataset.pointBorderColor = resolved
+      dataset.pointHoverBackgroundColor = resolved
+      dataset.pointHoverBorderColor = resolved
+      if (dataset.fill) dataset.backgroundColor = hexToRgba(resolved, 0.05)
     }
 
     for (const scale of Object.values(chart.options.scales || {})) {
@@ -1812,6 +2169,7 @@ const fetchCurrentStatus = async (incomingData, options = {}) => {
 
 const setTimeRange = (hours) => {
   if (currentHours.value === hours) return
+  hideChartTooltip()
   clearLatestReportReplayTimers()
   if (hours > 24 && !workerToken(adminOrigin)) {
     showLoginModal.value = true
@@ -1982,6 +2340,8 @@ onMounted(() => {
   document.addEventListener('visibilitychange', handleVisibility)
   window.addEventListener('online', handleVisibility)
   window.addEventListener('offline', handleVisibility)
+  window.addEventListener('scroll', hideChartTooltip, { passive: true })
+  window.addEventListener('blur', hideChartTooltip)
   init()
 })
 
@@ -1989,9 +2349,12 @@ onUnmounted(() => {
   disposed = true
   historyRequest += 1
   clearTimeout(chartTimer)
+  hideChartTooltip()
   document.removeEventListener('visibilitychange', handleVisibility)
   window.removeEventListener('online', handleVisibility)
   window.removeEventListener('offline', handleVisibility)
+  window.removeEventListener('scroll', hideChartTooltip)
+  window.removeEventListener('blur', hideChartTooltip)
   stopStream()
   clearLatestReportReplayTimers()
   lastGpuSignature = ''
